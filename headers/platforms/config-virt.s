@@ -1,7 +1,11 @@
 
 # Memory
 .equ RAM_START_ADDR, 0x80000000
+.ifdef COURSE
+.equ RAM_END_ADDR, 0x80ffffff
+.else
 .equ RAM_END_ADDR, 0x803fffff
+.endif
 
 .equ STACK_SIZE, 4096
 .equ MIN_STACK_ALLOC_CHUNK, 16
