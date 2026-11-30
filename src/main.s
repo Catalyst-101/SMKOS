@@ -22,6 +22,10 @@ fn main
 
     la a0, kernel_ready_message
     call prints
+.if RV32I_PROFILE == 1
+    la a0, __stack_top
+    call scheduler_start
+.endif
     call shell_init
     stack_free
     ret

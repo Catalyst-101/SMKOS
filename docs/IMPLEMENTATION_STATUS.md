@@ -4,7 +4,7 @@ Updated 2026-11-30. Phase 2 is complete for the primary QEMU `virt` profile.
 The working tree changes for this phase are uncommitted. The primary profile
 is RV32IMA/Zicsr/Zifencei with the `ilp32` ABI, 64 MiB RAM, and one active
 hart. `PROFILE=legacy` retains RV32E/M/Zicsr with `ilp32e` and 4 MiB RAM on
-`virt`. Phases 3–12 remain future work.
+`virt`. Phase 3 is in progress; Phases 4–12 remain future work.
 
 ## Phase 1 foundation
 
@@ -65,12 +65,33 @@ verified concept matrix. Reproduce checks with the commands in
 [Building and Running](building.md), adding
 `TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` under WSL.
 
-## Limits and next phase
+## Phase 3: first scheduler milestone
+
+The working tree adds a static single-hart round-robin scheduler in
+`kernel/scheduler.c`. Timer interrupts from User Mode can now save and select
+full RV32IMA contexts on separate task stacks. The shell starts the scheduler
+with an idle task. Private ECALLs handle yield, tick sleep, and exit; existing
+idle and sleep services use the scheduler once it starts. A QEMU test ran two
+CPU-bound tasks without voluntary yields and a third task that yielded,
+slept, woke, and exited. Both busy tasks kept distinct `s2` values through
+switches. All 12 scheduler assertions passed. The primary suite now has 12
+suites and 148 passing assertions; the legacy virt suite still has
+nine suites and 121 passing assertions. A normal QEMU shell run with scheduling
+enabled launched Assembly/C applications and listed the disc.
+The optimized `make release` image also built after adding the missing
+freestanding `memset` routine that GCC emits at `-Os`.
+
+See [Phase 3 scheduler](PHASE3_SCHEDULER.md) for the context format, test
+evidence, and remaining requirements. This milestone does **not** complete
+Phase 3: policy selection, richer task states and statistics, public task
+control, and native multi-task demonstrations remain.
+
+## Phase 2 limits and later phases
 
 The 64 MiB primary memory size is a build-profile choice; runtime memory
 sizing is not implemented. The shell and applications share RAM and a stack.
-There is no allocator, scheduler, independent task isolation, Supervisor Mode,
+There is no allocator, independent task isolation, Supervisor Mode,
 Sv32, VirtIO graphics, or native desktop. The main profile's Rust apps and GDB
 flow were not validated in the available toolchain. These are not counted as
-Phase 2 features. Phase 3 can build per-task contexts and scheduling on the
-existing trap frame.
+Phase 2 features. Continue Phase 3 with task policy selection and lifecycle
+integration on the existing trap frame.

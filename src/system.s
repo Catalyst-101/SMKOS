@@ -220,8 +220,20 @@ fn panic
     mv a0, s0
     la a1, panic_sp
     call panic_print_hex
+    call scheduler_get_current
+    li t0, -1
+    beq a0, t0, 4f
+    mv a2, a0
     mv a0, s0
-    la a1, panic_task
+    la a1, panic_task_id
+    call panic_print_hex
+    mv a0, s0
+    la a1, panic_eol
+    call uart_puts
+    j 1f
+4:
+    mv a0, s0
+    la a1, panic_task_none
     call uart_puts
 1:
     wfi
@@ -323,4 +335,6 @@ panic_status: .string " mstatus=0x"
 panic_isa: .string " misa=0x"
 panic_hart: .string " hart=0x"
 panic_sp: .string " sp=0x"
-panic_task: .string " task=none\n"
+panic_task_none: .string " task=none\n"
+panic_task_id: .string " task=0x"
+panic_eol: .string "\n"

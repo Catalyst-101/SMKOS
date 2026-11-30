@@ -19,7 +19,7 @@ multitasking or virtual memory.
 3. `sysinit` (`src/system.s`): sets up PMP and the output devices
 4. `csr_capture_boot` records privileged CPU state for the C boot check
 5. `mret` drops to User Mode into `main`, which runs the freestanding C boot
-   check and starts the shell
+   check, starts the main profile's scheduler, and starts the shell
 
 ## Memory layout (virt)
 
@@ -33,9 +33,10 @@ multitasking or virtual memory.
 | `0x8010_0000` | program area, 256 KB (`PROGRAM_RAM` in `headers/config.s`) |
 | `0x8400_0000` | Main profile RAM end; stack grows down from here    |
 
-The legacy `virt` stack starts at `0x8040_0000`. There is one 4 KB stack shared by the kernel, the shell and the running program
-(its health is verified by `check_stack` on every timer tick), plus a separate
-4 KB stack for interrupt handlers.
+The legacy `virt` stack starts at `0x8040_0000`. The shell and programs it
+loads share the top-of-RAM 4 KiB stack. Phase 3 task slots use separate static
+4 KiB stacks. Interrupt handlers use another 4 KiB stack. The timer validates
+the interrupted task stack before switching.
 
 ## Privilege modes and memory protection
 
@@ -60,6 +61,9 @@ The legacy `virt` stack starts at `0x8040_0000`. There is one 4 KB stack shared 
   diagnostics. Nested synchronous traps halt with a specific panic; interrupts
   remain disabled while a handler runs.
 - the timer tick also drives the terminal repaint (with `OUTPUT_DEV=5`)
+- on the main profile, the timer can switch between independent User Mode
+  task stacks; see [Phase 3 scheduler](PHASE3_SCHEDULER.md). It does not
+  preempt Machine Mode kernel code as a schedulable task.
 
 ## System calls
 

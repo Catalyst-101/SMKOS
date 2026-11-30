@@ -9,6 +9,7 @@
 .section .text
 
 .global memcpy
+.global memset
 .global memfill
 .global mem_reverse
 
@@ -43,6 +44,22 @@ fn memcpy
     dec a2
     j 2b
 3:                                  # finish
+    ret
+endfn
+
+
+# Standard freestanding memset ABI used by optimized C code.
+# a0 = destination, a1 = byte value, a2 = byte count; returns destination.
+fn memset
+    mv t0, a0
+1:
+    beqz a2, 2f
+    sb a1, (a0)
+    addi a0, a0, 1
+    addi a2, a2, -1
+    j 1b
+2:
+    mv a0, t0
     ret
 endfn
 
