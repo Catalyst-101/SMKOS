@@ -1,14 +1,18 @@
 # riscv-os
 
-RISCV-OS is a tiny OS for the 32-bit RISC-V platform, implemented entirely in
-assembly (although applications for the system can be written in other languages -
-currently Assembly, C and Rust).
+SMKOS is a small native 32-bit RISC-V operating system based on the upstream
+RISCV-OS. Its kernel retains the upstream Assembly and now includes a
+freestanding C boot check. Applications can be written in Assembly, C, and
+(in the legacy profile) Rust.
 
-The OS runs on the [virt](https://www.qemu.org/docs/master/system/riscv/virt.html)
-and [SiFive](https://www.qemu.org/docs/master/system/riscv/sifive_u.html) machines
-under QEMU, with a minimalistic hardware configuration (4MB of RAM, a single core).
-It is equally minimal about the instruction set: it needs only the E, M and Zicsr
-extensions, and provides software fallbacks when M is missing.
+The default profile runs on QEMU
+[virt](https://www.qemu.org/docs/master/system/riscv/virt.html). The legacy
+profile also supports the [SiFive](https://www.qemu.org/docs/master/system/riscv/sifive_u.html)
+machines. The current configuration uses 4 MB of RAM and one active hart.
+The default `virt` build uses RV32IMA with Zicsr and Zifencei, ABI `ilp32`.
+`PROFILE=legacy` retains the upstream RV32E/M/Zicsr, `ilp32e` configuration.
+The main profile saves all 32 integer registers on traps; multitasking and a
+native graphical desktop remain future work.
 
 ## Features
 
@@ -51,6 +55,12 @@ and type `nix-shell`, or - if you use
 Without nix, install RISC-V binutils/gcc and QEMU manually; the Rust programs
 additionally need rustup (the toolchain itself is pinned in
 `apps/rust-toolchain.toml`).
+
+On Ubuntu WSL with `riscv64-unknown-elf-gcc`, append
+`TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` to `make` commands.
+Build output is under `build/<profile>/`. The default RV32IMA disc currently
+contains the seven Assembly/C apps; the Rust apps are not yet validated for
+that profile. See [building](docs/building.md) for both profiles.
 
 For the full experience, build the applications disc and start the system with it:
 

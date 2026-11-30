@@ -1,9 +1,14 @@
 # Architecture
 
-RISC-V OS is a minimalistic operating system for 32-bit RISC-V, written in
-assembly. It resembles C64's Kernal: a single program runs at a time, on top of
+RISC-V OS is a minimalistic operating system for 32-bit RISC-V, mostly written in
+assembly with a freestanding C boot check. It resembles C64's Kernal: a single program runs at a time, on top of
 a small set of system services. There is no scheduler, no MMU and no dynamic
 memory (yet - see [#101](https://github.com/ddrcode/riscv-os/issues/101)).
+
+SMKOS now defaults to an RV32IMA + Zicsr + Zifencei `ilp32` build on QEMU
+`virt`. `PROFILE=legacy` retains the upstream RV32E/`ilp32e` build. The two
+profiles have separate build directories. This migration does not introduce
+multitasking or virtual memory.
 
 ## Boot sequence
 
@@ -46,6 +51,10 @@ There is one 4 KB stack shared by the kernel, the shell and the running program
 - exceptions go through `exceptions_vector`: `ecall` from User Mode is the system
   call entry; illegal M-extension instructions (div, rem, ...) are emulated in
   software when the hardware lacks the extension (`HAS_EXTENSION_M=0`)
+- in the RV32IMA profile, trap entry saves x0–x31, the interrupted stack
+  pointer, and snapshots of `mepc`, `mstatus`, and `mcause` on the ISR stack.
+  Only handled ECALLs advance `mepc`; other exceptions halt with UART
+  diagnostics (`mcause`, `mepc`, `mtval`). Nested traps remain unsupported.
 - the timer tick also drives the terminal repaint (with `OUTPUT_DEV=5`)
 
 ## System calls

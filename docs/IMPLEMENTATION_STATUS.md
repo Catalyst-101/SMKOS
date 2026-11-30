@@ -1,12 +1,14 @@
 # SMKOS implementation status
 
 Updated 2026-11-30. This file records verified work in the current checkout. The
-repository still contains the original upstream RV32E kernel; Phase 2 is in
-progress and Phases 3–12 have not started.
+repository now defaults to RV32IMA/`ilp32` on QEMU `virt`; RV32E/`ilp32e`
+remains as `PROFILE=legacy`. Phase 2 is in progress and Phases 3–12 have not
+started.
 
 ## Phase 1 foundation
 
 - Upstream commit before changes: `b3d93caa2fc142f87e28acd1c5f2b82af8a82df9`.
+- Current base commit for this milestone: `d6f32c0` (`changes made`).
 - The upstream `virt` kernel built and its nine automated suites passed (121
   assertions). Its Assembly/C applications built; four were exercised in QEMU.
 - `AGENTS.md` was added with development rules. This checkout still lacks the
@@ -39,12 +41,37 @@ Foundation files added: `AGENTS.md`, `docs/IMPLEMENTATION_STATUS.md`.
   the seven Assembly/C applications, `hello-asm`, `hello-c`, and `ls` ran in
   QEMU on the modified kernel.
 
-The main profile is **not yet RV32IMA/ilp32**. Full 32-register trap frames,
-user stack preservation, syscall ABI review, application rebuilding, and memory
-map changes remain required. The existing trap handler advances `mepc` after
-every exception; this requires a careful fix because application loading,
-sleep, and idle currently depend on that behavior. No multitasking, allocator,
-VirtIO graphics, or GUI is implemented by this milestone.
+## RV32IMA migration milestone
+
+The current main profile builds for `rv32ima_zicsr_zifencei` with ABI `ilp32`
+and QEMU `virt`; `PROFILE=legacy` retains the original RV32E/`ilp32e` path.
+Output directories are separate. The RV32IMA trap frame saves x0–x31, the
+interrupted stack pointer, and snapshots of `mepc`, `mstatus`, and `mcause`.
+The x16–x31 and stack-pointer preservation test passes after an ECALL. The
+service ID remains in `a5` as an OS-specific convention in both profiles.
+
+The RV32IMA exception path now advances `mepc` only for handled ECALLs. An
+illegal-instruction test halted with a UART panic line including `mcause=0x2`,
+`mepc`, and `mtval=0xffffffff`. Strict fault handling exposed pre-existing
+UART pointer mistakes, an uninitialized framebuffer pointer in tests, and an
+invalid User Mode CSR write in the IRQ test; these were corrected.
+
+Verification in Ubuntu WSL: the main ELF is ELF32 RISC-V with RV32I, M, A,
+Zicsr, and Zifencei attributes and 16-byte stack alignment. All ten main
+automated suites passed (123 assertions); all nine legacy suites passed (121
+assertions). Seven Assembly/C applications built for `ilp32` and were packaged
+in `apps/disc.tar`; QEMU ran `hello-asm`, `hello-c`, `date`, and `ls` from it.
+The default stripped kernel binary also built. The Rust apps were not included
+in the RV32IMA disc because their target and runtime have not been validated.
+The seven device-independent suites also passed on the legacy `sifive_u` and
+`sifive_e` machines. Those platforms have no RTC driver, so their full default
+suite is not expected to pass the RTC-dependent cases.
+
+Remaining Phase 2 work includes configurable 64 MB RAM and PMP review,
+testing timer and external interrupt register preservation, explicit nested
+trap policy, stronger panic context, and migration of the experimental
+`src/reflection.s` register helpers beyond x15. No multitasking, allocator,
+VirtIO graphics, or GUI is implemented yet.
 
 ## Reproduce the current checks in WSL
 
@@ -52,17 +79,20 @@ Run from a Linux-native copy of this working tree (the Windows checkout has
 CRLF line endings). The exact compiler prefix may differ in another shell.
 
 ```sh
-make build/virt.elf TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc OUTPUT_DEV=2
+make build/rv32ima/virt.elf TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc OUTPUT_DEV=2
 make test TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
-riscv64-unknown-elf-readelf -h build/virt.elf
-riscv64-unknown-elf-readelf -A build/virt.elf
-riscv64-unknown-elf-objdump -d build/virt.elf
+make test PROFILE=legacy TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
+cd apps && make disc TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
+cd ..
+riscv64-unknown-elf-readelf -h build/rv32ima/virt.elf
+riscv64-unknown-elf-readelf -A build/rv32ima/virt.elf
+riscv64-unknown-elf-objdump -d build/rv32ima/virt.elf
 ```
 
 ## Next implementation task
 
-Complete the Phase 2 RV32IMA migration as one coherent change: define a separate
-profile, expand and test trap frames for all 32 registers and the original user
-stack pointer, update syscall and illegal-instruction register indexing, rebuild
-applications for `ilp32`, and verify exception return behavior in QEMU. Keep
-the current RV32E profile working until that profile passes its regression suite.
+Extend the RV32IMA trap tests to timer and external interrupts, then make the
+`virt` RAM size configurable (target 64 MB) and align the linker, QEMU, PMP,
+stack, and application regions. Run both profiles' suites and the application
+disc after each change. Keep the Rust apps and experimental reflection helpers
+listed as limitations until independently validated.

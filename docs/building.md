@@ -13,9 +13,17 @@ plus rustup for the Rust programs (the toolchain is pinned in
 
 ## Building
 
+The default profile is `rv32ima` on `virt` with ABI `ilp32`. The upstream
+RV32E/`ilp32e` configuration remains available with `PROFILE=legacy`. Builds
+are separated under `build/<profile>/`. On Ubuntu WSL with the
+`riscv64-unknown-elf` toolchain, add
+`TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` to each `make` command.
+
 ```bash
 make                    # OS binary for the default machine (virt)
 cd apps && make disc    # applications disc image (apps/disc.tar)
+cd ..
+make PROFILE=legacy     # RV32E compatibility build
 ```
 
 ## Running
@@ -40,12 +48,22 @@ output device, so switching `MACHINE` or `OUTPUT_DEV` needs no `make clean`.
 
 ```bash
 make test                           # all self-terminating tests
+make test PROFILE=legacy            # original RV32E compatibility suites
 make test TESTS="math64 string"     # a subset
 make run TEST_NAME=math64           # a single test, output on the console
 ```
 
 The remaining tests (`uart`, `terminal`, `shell`, `stack`) are interactive -
 run them with `make run TEST_NAME=...`.
+
+The `rv32ima` profile adds `context`, which checks x16–x31 and the interrupted
+stack pointer after an ECALL. `make run TEST_NAME=fault` deliberately executes
+an illegal instruction: the expected result is one UART panic line containing
+`mcause=0x2`, `mepc`, and `mtval=0xffffffff`. Stop that QEMU session manually.
+
+The `rv32ima` application disc currently includes the seven Assembly/C apps.
+The Rust apps remain on the legacy target until an RV32IMA Rust target and
+runtime are validated; `make build-rust` in `apps/` reports this limitation.
 
 ## Debugging
 

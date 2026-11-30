@@ -11,6 +11,7 @@
 .global fb_info
 .global fb_get_cursor
 .global fb_set_cursor
+.global screen
 
 .section .text
 

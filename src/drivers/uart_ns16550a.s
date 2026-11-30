@@ -65,13 +65,13 @@ fn ns16550a_init
     sw t0, CONFIG_FN(a0)
 
     la t0, ns16550a_irq_handler
-    sw t0, IRQ_FN(t0)
+    sw t0, IRQ_FN(a0)
 
     mv a0, a1
     mv a1, a3
     call ns16550a_start                # start/initialize the device with default settings
 
-    pop a0, 4
+    pop a0, 0                          # config expects the driver, not MMIO base
     not a1, zero
     pop a2, 8
     call ns16550a_config               # configure uart
@@ -222,7 +222,7 @@ fn ns16550a_irq_handler
     li t2, 4                           # 0x4 = Received Data Available
     bne t1, t2, 1f
         lbu a1, 0(t0)                  # Read received byte to clear the interrupt
-        addi a0, a0, 20
+        lw a0, 20(a0)                  # use the buffer pointer, not its field
         call buff_write                # store byte in a buffer
 
     # beq t1, 0x2, tx_ready # 0x2 = Transmitter Empty

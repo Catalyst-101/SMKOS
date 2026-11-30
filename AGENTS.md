@@ -10,10 +10,9 @@ separately from inherited functionality.
 - Keep the guest kernel and applications native RISC-V. All Assembly must use
   RISC-V instructions. Do not implement guest features with host-side scripts
   or a browser interface.
-- The intended main profile is RV32IMA with Zicsr and Zifencei, `ilp32`, on
-  QEMU `virt`. The current code still uses RV32E and `ilp32e`; preserve a
-  working legacy profile while migrating trap frames, ABI, applications, and
-  memory protection together.
+- The main profile is RV32IMA with Zicsr and Zifencei, `ilp32`, on QEMU
+  `virt`. `PROFILE=legacy` retains RV32E and `ilp32e`. Keep both profiles
+  working while extending memory protection and applications.
 - Preserve useful upstream Assembly. Use Assembly for boot, CSR operations,
   trap entry and exit, context switching, atomic primitives, and privilege
   transitions. Use freestanding C for algorithms and complex subsystems.
