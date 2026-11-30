@@ -8,7 +8,8 @@ freestanding C boot check. Applications can be written in Assembly, C, and
 The default profile runs on QEMU
 [virt](https://www.qemu.org/docs/master/system/riscv/virt.html). The legacy
 profile also supports the [SiFive](https://www.qemu.org/docs/master/system/riscv/sifive_u.html)
-machines. The current configuration uses 4 MB of RAM and one active hart.
+machines. The main `virt` profile uses 64 MiB of RAM and one active hart;
+the legacy `virt` profile uses 4 MiB.
 The default `virt` build uses RV32IMA with Zicsr and Zifencei, ABI `ilp32`.
 `PROFILE=legacy` retains the upstream RV32E/M/Zicsr, `ilp32e` configuration.
 The main profile saves all 32 integer registers on traps; multitasking and a
@@ -97,7 +98,9 @@ e.g. `make run OUTPUT_DEV=3`:
 
 ## Documentation
 
-See [docs](docs/README.md): [architecture](docs/architecture.md),
+See [docs](docs/README.md): [Phase 2 architecture](docs/PHASE2_ARCHITECTURE.md),
+[implementation status](docs/IMPLEMENTATION_STATUS.md),
+[architecture](docs/architecture.md),
 [building and running](docs/building.md), [API reference](docs/api.md),
 [development guide](docs/development.md), [hardware support](docs/hardware.md).
 

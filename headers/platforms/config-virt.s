@@ -1,10 +1,14 @@
 
 # Memory
 .equ RAM_START_ADDR, 0x80000000
+.if RV32I_PROFILE == 1
+.equ RAM_END_ADDR, 0x83ffffff
+.else
 .ifdef COURSE
 .equ RAM_END_ADDR, 0x80ffffff
 .else
 .equ RAM_END_ADDR, 0x803fffff
+.endif
 .endif
 
 .equ STACK_SIZE, 4096

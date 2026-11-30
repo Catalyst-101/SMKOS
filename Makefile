@@ -18,7 +18,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -45,11 +45,13 @@ $(error PROFILE=rv32ima currently supports MACHINE=virt only)
 endif
 ARCH := rv32ima_zicsr_zifencei
 ABI := ilp32
+LINKER_SCRIPT := platforms/virt-rv32ima.ld
 PROFILE_ASFLAG := --defsym RV32I_PROFILE=1
 QEMU_EXTENSIONS := e=off,i=on,m=on,a=on,h=off,f=off,d=off,c=off,zawrs=off,sstc=off,zicntr=off,zihpm=off,zicboz=off,zicbom=off,svadu=off,zicsr=on,zifencei=on,zfa=off,zmmul=off
 else ifeq ($(PROFILE),legacy)
 ARCH := rv32em_zicsr
 ABI := ilp32e
+LINKER_SCRIPT := platforms/$(MACHINE).ld
 PROFILE_ASFLAG := --defsym RV32I_PROFILE=0
 QEMU_EXTENSIONS := e=on,m=on,i=off,h=off,f=off,d=off,a=off,c=off,zawrs=off,sstc=off,zicntr=off,zihpm=off,zicboz=off,zicbom=off,svadu=off,zicsr=on,zfa=off,zmmul=off
 else
@@ -58,9 +60,9 @@ endif
 HEADERS := -I headers
 ASFLAGS := -march=$(ARCH) -mabi=$(ABI) $(HEADERS) --defsym OUTPUT_DEV=$(OUTPUT_DEV) --defsym m_$(MACHINE)=1 $(PROFILE_ASFLAG)
 # A single RWX segment is fine for a bare-metal image, silence the linker's warning about it
-CFLAGS := -march=$(ARCH) -mabi=$(ABI)  -nostdlib -static $(HEADERS) -T platforms/$(MACHINE).ld \
+CFLAGS := -march=$(ARCH) -mabi=$(ABI)  -nostdlib -static $(HEADERS) -T $(LINKER_SCRIPT) \
           -ffunction-sections -fdata-sections -Wl,--no-warn-rwx-segments
-LDFLAGS := -A$(ARCH) -melf32lriscv -T platforms/$(MACHINE).ld -static -nostdlib \
+LDFLAGS := -A$(ARCH) -melf32lriscv -T $(LINKER_SCRIPT) -static -nostdlib \
            --no-warn-rwx-segments
 
 QEMU_CMD := qemu-system-riscv32 -machine $(MACHINE) -bios none \
@@ -91,13 +93,14 @@ endif
 #----------------------------------------
 # Project files
 
-VPATH = src src/drivers src/platforms src/hal tests lib kernel
+VPATH = src src/drivers src/platforms src/hal tests lib kernel arch/riscv
 
 SRC := $(wildcard src/*.s)
 SRC += $(wildcard src/hal/*.s)
 SRC += $(wildcard lib/*.s)
 SRC += $(DRIVERS)
 SRC += src/platforms/$(MACHINE).s
+SRC += $(wildcard arch/riscv/*.s)
 KERNEL_C_SRC := $(wildcard kernel/*.c)
 
 BUILD := build/$(PROFILE)
@@ -141,13 +144,13 @@ compile: $(OBJ_FILES)
 
 compile-tests: $(TEST_ASM_OBJ) $(TEST_C_OBJ)
 
-$(BUILD)/test_%.elf: platforms/$(MACHINE).ld $(TEST_SUPPORT_OBJ) $(TEST_OBJ_FILES)
+$(BUILD)/test_%.elf: $(LINKER_SCRIPT) $(TEST_SUPPORT_OBJ) $(TEST_OBJ_FILES)
 	$(CC) $(CFLAGS) -o $@ $(TEST_SUPPORT_OBJ) $(TEST_OBJ_FILES)
 
-$(BUILD)/%.elf: platforms/%.ld $(OBJ_FILES)
+$(BUILD)/%.elf: $(LINKER_SCRIPT) $(OBJ_FILES)
 	$(CC) $(CFLAGS) -o $@ $(OBJ_FILES)
 
-$(BUILD)/%.bin: platforms/%.ld $(OBJ_FILES)
+$(BUILD)/%.bin: $(LINKER_SCRIPT) $(OBJ_FILES)
 	$(LD) $(LDFLAGS) -o $@ $(OBJ_FILES)
 	$(TOOL)-strip --strip-all $@
 	$(TOOL)-objcopy -O binary $@ $@

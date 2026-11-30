@@ -67,8 +67,9 @@
 
 .else
 # RV32I frame: xN is at 12 + 4*N from sp. The interrupted sp is
-# held in mscratch after the entry swap. mepc/mstatus/mcause are
-# snapshotted for future context switching; handlers may update live CSRs.
+# read from mscratch after the entry swap, then mscratch is zeroed to
+# mark the active handler. A synchronous nested trap halts on the ISR
+# stack. Interrupts remain masked by MIE=0 throughout the handler.
 .macro push_all
     push x0, 12
     push x1, 16
@@ -146,11 +147,20 @@
 
 .macro irq_stack_alloc
     csrrw sp, mscratch, sp
+    bnez sp, 1f
+    csrrw sp, mscratch, sp             # restore ISR stack after nested entry
+    la a0, panic_nested_reason
+    mv a1, zero
+    call panic
+1:
     stack_alloc 160
     push_all
+    csrw mscratch, zero                # nested-entry sentinel
 .endm
 
 .macro irq_stack_free
+    lw t0, 20(sp)                      # interrupted sp saved in x2 slot
+    csrw mscratch, t0
     pop_all
     stack_free 160
     csrrw sp, mscratch, sp
@@ -158,6 +168,8 @@
 .endif
 
 .global irq_init
+.global timer_tick_count
+.global external_irq_count
 
 
 .section .text
@@ -252,13 +264,23 @@ fn handle_timer
     li a0, SYSTEM_TIMER_INTERVAL
     call _set_mtimecmp                 # set the next tick
 
+    la t0, timer_tick_count
+    lw t1, (t0)
+    addi t1, t1, 1
+    sw t1, (t0)
+
 .if OUTPUT_DEV & 0b100
     call video_repaint                 # Refresh the screen (TODO handle with event)
 .endif
 
-    csrrw sp, mscratch, sp             # exchange sp with mscratch
-    call check_stack                   # check wether the stack is healthy
-    csrrw sp, mscratch, sp             # exchange sp with mscratch
+.if RV32I_PROFILE == 1
+    lw a0, 20(sp)                      # check interrupted sp on the ISR stack
+    call check_stack_ptr
+.else
+    csrrw sp, mscratch, sp
+    call check_stack
+    csrrw sp, mscratch, sp
+.endif
 
     irq_stack_free
     mret
@@ -276,6 +298,11 @@ fn handle_ext_irq
     call plic_get_source_id            # load ext IRQ number
     beqz a0, 4f                        # no claim means no completion or stack pop
     push a0, 8                         # save it on the stack otherwise
+
+    la t0, external_irq_count
+    lw t1, (t0)
+    addi t1, t1, 1
+    sw t1, (t0)
 
     la t0, external_irq_vector         # compute jump table address
     slli t1, a0, 2                     # t1 = a0 * 4
@@ -378,6 +405,8 @@ fn handle_exception_vector
     beq s1, t0, 4f
     li t0, 11                          # M-mode ECALL (legacy service path)
     beq s1, t0, 4f
+    la a0, panic_trap_reason
+    addi a1, sp, 12                    # x0 base of the interrupted frame
     call panic                         # faults must not silently skip instructions
 4:
 .endif
@@ -568,6 +597,8 @@ endfn
 .section .bss
 
 .align 4
+timer_tick_count: .word 0
+external_irq_count: .word 0
 isr_stack:
 .skip ISR_STACK_SIZE
 .align 4
