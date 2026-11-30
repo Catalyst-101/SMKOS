@@ -1,0 +1,6 @@
+clang
+-target
+riscv32-unknown-none-elf
+-nostdlib
+-ffreestanding
+-Iheaders

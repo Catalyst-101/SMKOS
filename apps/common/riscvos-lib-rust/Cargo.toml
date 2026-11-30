@@ -1,0 +1,12 @@
+[package]
+name = "riscvos"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+cty = "0.2.2"
+
+[lib]
+name = "riscvos"
+path = "src/lib.rs"
+
