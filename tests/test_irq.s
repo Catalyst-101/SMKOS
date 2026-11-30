@@ -19,8 +19,7 @@ fn test_illegal_op
     stack_alloc
     push s1, 8
 
-    li t0, 0x880
-    csrc mie, t0                       # disable system timer and hw irqs
+    # User Mode cannot write mie; timer interrupts are handled by the kernel.
 
     la a0, str_test_ilegal_op
     mv a1, zero

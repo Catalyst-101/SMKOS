@@ -20,6 +20,7 @@
 .global scr_get_size
 
 .global screen
+.global screen_ptr
 
 .macro screen_addr, reg
     la \reg, screen_ptr

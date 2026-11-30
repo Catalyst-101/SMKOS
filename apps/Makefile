@@ -1,6 +1,7 @@
 #!make
 
 MACHINE=virt
+PROFILE ?= rv32ima
 
 
 TOOL := riscv64-none-elf
@@ -11,9 +12,21 @@ LD := $(TOOL)-ld
 
 export ROOT := ../..
 
-RISC_V_EXTENSIONS := emzicsr
-ARCH := rv32$(RISC_V_EXTENSIONS)
+ifeq ($(PROFILE),rv32ima)
+ARCH := rv32ima_zicsr_zifencei
+ABI := ilp32
+RUST_APPS :=
+RUST_BUILD_TARGET :=
+RUST_RELEASE_TARGET :=
+else ifeq ($(PROFILE),legacy)
+ARCH := rv32em_zicsr
 ABI := ilp32e
+RUST_APPS := hello-rust clock
+RUST_BUILD_TARGET := build-rust
+RUST_RELEASE_TARGET := release-rust
+else
+$(error Unknown PROFILE=$(PROFILE); use rv32ima or legacy)
+endif
 HEADERS := -I ../headers
 export ASFLAGS := -march=$(ARCH) -mabi=$(ABI) $(HEADERS) --defsym OUTPUT_DEV=2 --defsym m_$(MACHINE)=1
 export CFLAGS := -march=$(ARCH) -mabi=$(ABI)  -nostdlib -static \
@@ -38,7 +51,7 @@ CARGO_FLAGS := --release --target $(RUST_TARGET)
 # endif
 
 VPATH := common
-OUT := build
+OUT := build/$(PROFILE)
 RELEASE = $(OUT)/release
 DEBUG = $(OUT)/debug
 
@@ -50,8 +63,6 @@ APPS := hello-asm hello-c date ls fbdump snake tetris
 APP_TARGETS := $(addsuffix .elf, $(addprefix $(OUT)/, $(APPS)))
 APP_RELEASES := $(addprefix $(RELEASE)/, $(APPS))
 APP_DEBUGS := $(addprefix $(DEBUG)/, $(APPS))
-
-RUST_APPS := hello-rust clock
 
 
 #----------------------------------------
@@ -80,10 +91,15 @@ common/riscvos-lib-rust/src/bindings.rs: ../headers/bindings.h $(OUT)
 $(OUT)/%.elf: apps/%/* $(OUT)/common.o
 	$(MAKE) -C ./apps/$(patsubst %.elf,%,$(@F)) -f $(patsubst %.elf,%,$(@F)).mk $(ROOT)/$@
 
+ifeq ($(PROFILE),legacy)
 build-rust: $(OUT)/libcommon.a common/riscvos-lib-rust/src/bindings.rs
 	OUT=$(OUT) cargo build $(CARGO_FLAGS)
+else
+build-rust:
+	@echo "RV32IMA Rust application target has not been validated" >&2; exit 1
+endif
 
-build-all: $(APP_TARGETS) build-rust
+build-all: $(APP_TARGETS) $(RUST_BUILD_TARGET)
 
 $(RELEASE)/%: $(OUT)/%.elf | $(RELEASE)
 	$(TOOL)-strip --strip-all $<
@@ -96,7 +112,7 @@ release-rust: build-rust $(RELEASE)
 		$(TOOL)-objcopy -O binary $(OUT)/$$app.elf $(RELEASE)/$$app; \
 	done
 
-release-all: $(APP_RELEASES) release-rust
+release-all: $(APP_RELEASES) $(RUST_RELEASE_TARGET)
 
 $(DEBUG)/%: $(OUT)/%.elf | $(DEBUG)
 	cp $< $@

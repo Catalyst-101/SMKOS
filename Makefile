@@ -4,6 +4,7 @@
 # Command line parameters
 
 MACHINE ?= virt
+PROFILE ?= rv32ima
 
 # Output device(s), see README. Tests print plain text to the serial console,
 # except the "terminal" test which exercises the terminal emulation.
@@ -16,7 +17,11 @@ OUTPUT_DEV ?= 3
 endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
+ifeq ($(PROFILE),rv32ima)
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context
+else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
+endif
 TEST_TIMEOUT ?= 10
 
 
@@ -34,20 +39,30 @@ AS := $(TOOL)-as
 CC := $(TOOL)-cc
 LD := $(TOOL)-ld
 
-# use im and -mabi=ilp32 if planning to not use reduced base integer extension
-
-RISC_V_EXTENSIONS := em_zicsr
-ARCH := rv32$(RISC_V_EXTENSIONS)
+ifeq ($(PROFILE),rv32ima)
+ifneq ($(MACHINE),virt)
+$(error PROFILE=rv32ima currently supports MACHINE=virt only)
+endif
+ARCH := rv32ima_zicsr_zifencei
+ABI := ilp32
+PROFILE_ASFLAG := --defsym RV32I_PROFILE=1
+QEMU_EXTENSIONS := e=off,i=on,m=on,a=on,h=off,f=off,d=off,c=off,zawrs=off,sstc=off,zicntr=off,zihpm=off,zicboz=off,zicbom=off,svadu=off,zicsr=on,zifencei=on,zfa=off,zmmul=off
+else ifeq ($(PROFILE),legacy)
+ARCH := rv32em_zicsr
 ABI := ilp32e
+PROFILE_ASFLAG := --defsym RV32I_PROFILE=0
+QEMU_EXTENSIONS := e=on,m=on,i=off,h=off,f=off,d=off,a=off,c=off,zawrs=off,sstc=off,zicntr=off,zihpm=off,zicboz=off,zicbom=off,svadu=off,zicsr=on,zfa=off,zmmul=off
+else
+$(error Unknown PROFILE=$(PROFILE); use rv32ima or legacy)
+endif
 HEADERS := -I headers
-ASFLAGS := -march=$(ARCH) -mabi=$(ABI) $(HEADERS) --defsym OUTPUT_DEV=$(OUTPUT_DEV) --defsym m_$(MACHINE)=1
+ASFLAGS := -march=$(ARCH) -mabi=$(ABI) $(HEADERS) --defsym OUTPUT_DEV=$(OUTPUT_DEV) --defsym m_$(MACHINE)=1 $(PROFILE_ASFLAG)
 # A single RWX segment is fine for a bare-metal image, silence the linker's warning about it
 CFLAGS := -march=$(ARCH) -mabi=$(ABI)  -nostdlib -static $(HEADERS) -T platforms/$(MACHINE).ld \
           -ffunction-sections -fdata-sections -Wl,--no-warn-rwx-segments
-LDFLAGS := -Arv32$(RISC_V_EXTENSIONS) -melf32lriscv -T platforms/$(MACHINE).ld -static -nostdlib \
+LDFLAGS := -A$(ARCH) -melf32lriscv -T platforms/$(MACHINE).ld -static -nostdlib \
            --no-warn-rwx-segments
 
-QEMU_EXTENSIONS := e=on,m=on,i=off,h=off,f=off,d=off,a=off,f=off,c=off,zawrs=off,sstc=off,zicntr=off,zihpm=off,zicboz=off,zicbom=off,svadu=off,zicsr=on,zfa=off,zmmul=off
 QEMU_CMD := qemu-system-riscv32 -machine $(MACHINE) -bios none \
             -cpu rv32,pmp=true,$(QEMU_EXTENSIONS) -nographic $(QEMU_MACHINE_CONFIG)
 
@@ -85,7 +100,7 @@ SRC += $(DRIVERS)
 SRC += src/platforms/$(MACHINE).s
 KERNEL_C_SRC := $(wildcard kernel/*.c)
 
-BUILD := build
+BUILD := build/$(PROFILE)
 # Objects depend on the machine and the output device (assembler symbols),
 # so each combination gets its own directory
 OBJDIR := $(BUILD)/obj-$(MACHINE)-$(OUTPUT_DEV)

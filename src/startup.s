@@ -31,6 +31,14 @@ _start:
     call platform_start
     call sysinit
 
+    # User code can print before it calls scr_init (notably the test suite).
+    # Give the shared screen library a valid kernel framebuffer pointer.
+.if OUTPUT_DEV & 1
+    la t0, screen_ptr
+    la t1, screen
+    sw t1, (t0)
+.endif
+
     # Switch to User Mode and run shell
 
     la t0, main                  # set return address

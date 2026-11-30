@@ -85,7 +85,7 @@ endfn
 # Calls system function
 # Arguments:
 #     a0-a4 - function arguments
-#     a5 - function id (as per ilp32e ABI)
+#     a5 - SMKOS service id (an OS convention in both RV32 profiles)
 fn sys_call
     stack_alloc 4
     li t0, SYSFN_LAST_FN_ID
@@ -126,16 +126,64 @@ endfn
 
 
 fn panic
-    stack_alloc 4
+    stack_alloc 64
+    push s0, 52
+    csrc mstatus, 0x8                  # prevent nested interrupts during panic
 
-    csrc mstatus, 0x8                  # Disable interrupts
+    csrr t0, mcause
+    sw t0, 0(sp)
+    csrr t0, mepc
+    sw t0, 4(sp)
+    csrr t0, mtval
+    sw t0, 8(sp)
 
-    la a0, kernel_panic                # Display kernel panic msg
-    call println
+    li a0, CFG_STD_ERR
+    call cfg_get
+    mv s0, a0
+    beqz s0, 1f                        # UART might not be initialized yet
+    mv a0, s0
+    la a1, kernel_panic
+    call uart_puts
+
+    mv a0, s0
+    la a1, panic_cause
+    call uart_puts
+    lw a0, 0(sp)
+    addi a1, sp, 16
+    li a2, 16
+    call utoa
+    mv a0, s0
+    addi a1, sp, 16
+    call uart_puts
+
+    mv a0, s0
+    la a1, panic_pc
+    call uart_puts
+    lw a0, 4(sp)
+    addi a1, sp, 16
+    li a2, 16
+    call utoa
+    mv a0, s0
+    addi a1, sp, 16
+    call uart_puts
+
+    mv a0, s0
+    la a1, panic_value
+    call uart_puts
+    lw a0, 8(sp)
+    addi a1, sp, 16
+    li a2, 16
+    call utoa
+    mv a0, s0
+    addi a1, sp, 16
+    call uart_puts
+
+    mv a0, s0
+    la a1, panic_newline
+    call uart_puts
 1:
-    j 1b                               # Enter infinite loop
-    stack_free 4
-    ret
+    wfi
+    j 1b
 endfn
 
 
@@ -202,3 +250,7 @@ endfn
 .section .rodata
 
 kernel_panic: .string "Kernel panic!"
+panic_cause: .string " mcause=0x"
+panic_pc: .string " mepc=0x"
+panic_value: .string " mtval=0x"
+panic_newline: .string "\n"

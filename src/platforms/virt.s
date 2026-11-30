@@ -24,6 +24,7 @@ fn platform_start
 
     la a0, uart_0_buffer
     li a1, 8
+    la a2, uart_0_buffer_data
     call buff_init
 
     la a0, drv_uart_0                  # Configure UART0

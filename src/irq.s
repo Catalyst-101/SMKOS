@@ -7,6 +7,7 @@
 .include "macros.s"
 .include "config.s"
 
+.if RV32I_PROFILE == 0
 .macro push_all, stack_size
 .if \stack_size < 72
     .abort
@@ -63,6 +64,98 @@
     csrrw sp, mscratch, sp             # exchange sp with mscratch
 .endm
 
+
+.else
+# RV32I frame: xN is at 12 + 4*N from sp. The interrupted sp is
+# held in mscratch after the entry swap. mepc/mstatus/mcause are
+# snapshotted for future context switching; handlers may update live CSRs.
+.macro push_all
+    push x0, 12
+    push x1, 16
+    push x3, 24
+    push x4, 28
+    push x5, 32
+    push x6, 36
+    push x7, 40
+    push x8, 44
+    push x9, 48
+    push x10, 52
+    push x11, 56
+    push x12, 60
+    push x13, 64
+    push x14, 68
+    push x15, 72
+    push x16, 76
+    push x17, 80
+    push x18, 84
+    push x19, 88
+    push x20, 92
+    push x21, 96
+    push x22, 100
+    push x23, 104
+    push x24, 108
+    push x25, 112
+    push x26, 116
+    push x27, 120
+    push x28, 124
+    push x29, 128
+    push x30, 132
+    push x31, 136
+    csrr t0, mscratch
+    sw t0, 20(sp)                     # x2: interrupted stack pointer
+    csrr t0, mepc
+    sw t0, 140(sp)
+    csrr t0, mstatus
+    sw t0, 144(sp)
+    csrr t0, mcause
+    sw t0, 148(sp)
+.endm
+
+.macro pop_all
+    pop x1, 16
+    pop x3, 24
+    pop x4, 28
+    pop x5, 32
+    pop x6, 36
+    pop x7, 40
+    pop x8, 44
+    pop x9, 48
+    pop x10, 52
+    pop x11, 56
+    pop x12, 60
+    pop x13, 64
+    pop x14, 68
+    pop x15, 72
+    pop x16, 76
+    pop x17, 80
+    pop x18, 84
+    pop x19, 88
+    pop x20, 92
+    pop x21, 96
+    pop x22, 100
+    pop x23, 104
+    pop x24, 108
+    pop x25, 112
+    pop x26, 116
+    pop x27, 120
+    pop x28, 124
+    pop x29, 128
+    pop x30, 132
+    pop x31, 136
+.endm
+
+.macro irq_stack_alloc
+    csrrw sp, mscratch, sp
+    stack_alloc 160
+    push_all
+.endm
+
+.macro irq_stack_free
+    pop_all
+    stack_free 160
+    csrrw sp, mscratch, sp
+.endm
+.endif
 
 .global irq_init
 
@@ -249,8 +342,7 @@ irq_vector_table:
 # Unlike IRQs, exceptions are synchronous and
 # they don't have CPU-handled vector, hence
 # the vector is implemented programmatically.
-# Also in most of cases the exception hndler should increment
-# the PC to the next instruction to avoid an infinite loop.
+# Only a handled ECALL may advance the PC in the RV32IMA profile.
 
 
 # Handles exceptions and interrupts
@@ -281,6 +373,14 @@ fn handle_exception_vector
     addi a0, sp, 12
     jalr t1                            # execute function
 1:
+.if RV32I_PROFILE == 1
+    li t0, 8                           # U-mode ECALL
+    beq s1, t0, 4f
+    li t0, 11                          # M-mode ECALL (legacy service path)
+    beq s1, t0, 4f
+    call panic                         # faults must not silently skip instructions
+4:
+.endif
     csrr t0, mepc                      # move PC to the next instruction
     addi t0, t0, 4
     csrw mepc, t0
