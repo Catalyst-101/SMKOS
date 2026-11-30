@@ -12,11 +12,14 @@ multitasking or virtual memory.
 
 ## Boot sequence
 
-1. `src/startup.s` (`_start`): sets `gp` and `sp`, parks all harts except hart 0
+1. `src/startup.s` (`_start`): sets `gp` and `sp`, parks all harts except hart 0,
+   clears `.bss` on the main profile
 2. `platform_start` (`src/platforms/<machine>.s`): initializes interrupts and the
    PLIC, configures the drivers, registers devices, fills the system config
 3. `sysinit` (`src/system.s`): sets up PMP and the output devices
-4. `mret` drops to User Mode into `main`, which starts the shell
+4. `csr_capture_boot` records privileged CPU state for the C boot check
+5. `mret` drops to User Mode into `main`, which runs the freestanding C boot
+   check and starts the shell
 
 ## Memory layout (virt)
 
@@ -28,9 +31,9 @@ multitasking or virtual memory.
 | `0x2200_0000` | FLASH1 - the disc image (TAR)                       |
 | `0x8000_0000` | RAM start; kernel code and data (~24 KB)            |
 | `0x8010_0000` | program area, 256 KB (`PROGRAM_RAM` in `headers/config.s`) |
-| `0x8040_0000` | RAM end; the stack grows down from here             |
+| `0x8400_0000` | Main profile RAM end; stack grows down from here    |
 
-There is one 4 KB stack shared by the kernel, the shell and the running program
+The legacy `virt` stack starts at `0x8040_0000`. There is one 4 KB stack shared by the kernel, the shell and the running program
 (its health is verified by `check_stack` on every timer tick), plus a separate
 4 KB stack for interrupt handlers.
 
@@ -54,7 +57,8 @@ There is one 4 KB stack shared by the kernel, the shell and the running program
 - in the RV32IMA profile, trap entry saves x0–x31, the interrupted stack
   pointer, and snapshots of `mepc`, `mstatus`, and `mcause` on the ISR stack.
   Only handled ECALLs advance `mepc`; other exceptions halt with UART
-  diagnostics (`mcause`, `mepc`, `mtval`). Nested traps remain unsupported.
+  diagnostics. Nested synchronous traps halt with a specific panic; interrupts
+  remain disabled while a handler runs.
 - the timer tick also drives the terminal repaint (with `OUTPUT_DEV=5`)
 
 ## System calls
@@ -88,7 +92,7 @@ mode (40x25) renders every cell as a double-width glyph.
 
 |            | virt      | sifive_u  | sifive_e                  |
 |------------|-----------|-----------|---------------------------|
-| RAM        | 4 MB      | 4 MB      | 16 KB (code runs from flash) |
+| RAM        | 64 MiB main, 4 MiB legacy | 4 MB | 16 KB (code runs from flash) |
 | Screen     | 80x25     | 40x25     | 40x25                     |
 | UART       | NS16550A  | SiFive x2 | SiFive x2                 |
 | RTC        | Goldfish  | -         | -                         |

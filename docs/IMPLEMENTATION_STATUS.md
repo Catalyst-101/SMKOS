@@ -1,98 +1,76 @@
 # SMKOS implementation status
 
-Updated 2026-11-30. This file records verified work in the current checkout. The
-repository now defaults to RV32IMA/`ilp32` on QEMU `virt`; RV32E/`ilp32e`
-remains as `PROFILE=legacy`. Phase 2 is in progress and Phases 3–12 have not
-started.
+Updated 2026-11-30. Phase 2 is complete for the primary QEMU `virt` profile.
+The working tree changes for this phase are uncommitted. The primary profile
+is RV32IMA/Zicsr/Zifencei with the `ilp32` ABI, 64 MiB RAM, and one active
+hart. `PROFILE=legacy` retains RV32E/M/Zicsr with `ilp32e` and 4 MiB RAM on
+`virt`. Phases 3–12 remain future work.
 
 ## Phase 1 foundation
 
-- Upstream commit before changes: `b3d93caa2fc142f87e28acd1c5f2b82af8a82df9`.
-- Current base commit for this milestone: `d6f32c0` (`changes made`).
-- The upstream `virt` kernel built and its nine automated suites passed (121
-  assertions). Its Assembly/C applications built; four were exercised in QEMU.
-- `AGENTS.md` was added with development rules. This checkout still lacks the
-  Phase 1 analysis, roadmap, and coverage documents described in the brief.
-  Do not treat those as completed.
-- WSL provides `riscv64-unknown-elf-gcc` and QEMU, while the upstream Makefile
-  defaults to `riscv64-none-elf` and `riscv64-none-elf-cc`. The commands below
-  override both variables. Rust, bindgen, and GDB were unavailable in the
-  tested shell, so the full Rust application disc and GDB flow remain unverified.
+- Original upstream base: `b3d93caa2fc142f87e28acd1c5f2b82af8a82df9`.
+- Starting commit for this Phase 2 continuation: `bb115e0`.
+- The upstream `virt` kernel and nine automated suites passed before migration
+  (121 assertions). See the original project history for its license and
+  attribution.
+- WSL Ubuntu supplies `riscv64-unknown-elf-gcc` and QEMU. The checkout is on
+  Windows with CRLF line endings, so tests were run from a Linux-native copy.
 
-## Phase 2: in progress
+## Phase 2 implementation
 
-Files changed: `Makefile`, `src/main.s`, `src/irq.s`, `tests/test_irq.s`.
-File added: `kernel/boot.c`.
-Foundation files added: `AGENTS.md`, `docs/IMPLEMENTATION_STATUS.md`.
+- The default build and QEMU CPU use RV32IMA, Zicsr, Zifencei, and `ilp32`.
+  The linker script, QEMU RAM size, PMP NAPOT region, stack top, and platform
+  RAM constants agree on 64 MiB (`0x80000000`–`0x83ffffff`). The legacy build
+  uses separate artifacts and keeps its original memory map.
+- Assembly boot initializes `gp` and `sp`, parks secondary harts, clears BSS,
+  initializes platform devices and interrupts, captures Machine Mode CSRs,
+  then enters User Mode with `mret`. QEMU loads initialized ELF `.data`.
+  A freestanding C check validates ABI stack alignment, BSS, data, ISA bits,
+  trap vector, hart ID, interrupt enables, and counter snapshots.
+- `arch/riscv/csr.s` provides privileged CSR read and selected write/set/clear
+  routines. Both 64-bit counter readers use stable high/low/high RV32 reads.
+- The primary trap frame saves x0–x31, the interrupted stack pointer, `mepc`,
+  `mstatus`, and `mcause`. It uses a 16-byte aligned ISR stack. ECALLs advance
+  `mepc` only after handling; faults halt. Interrupts are deferred during
+  handlers, and a synchronous nested trap produces a specific panic.
+- Machine timer and UART external interrupt paths count actual events.
+  Controlled tests verified x16–x31 preservation through ECALL, timer, and
+  externally injected UART interrupts. PMP blocks direct User Mode MMIO.
+- Panic output gives reason, cause, PC, fault address, `mstatus`, `misa`, hart,
+  stack pointer, and `task=none` because there is no scheduler yet.
+- R-format reflection decoding and x0–x31 frame access are exercised by 12
+  new assertions. Existing native Assembly and C applications still load.
 
-- `main` now calls a freestanding C boot check using the existing RV32E ABI. It
-  verifies 16-byte stack alignment, zero-initialized BSS, and initialized data
-  before starting the shell. QEMU printed `SMKOS: C kernel boot check passed`.
-- The machine timer comparison routine now reads `mtime` using a stable
-  high/low/high RV32 snapshot. An external interrupt with claim ID zero no
-  longer pops an absent saved ID or writes a completion for it.
-- The IRQ test no longer invokes privileged timer initialization from User Mode;
-  `platform_start` already performs that initialization in Machine Mode.
-- The modified kernel built as an ELF32 RISC-V executable with RVE and
-  `rv32e_m_zicsr` attributes. Disassembly confirmed native instructions in
-  `kernel_boot_check`. QEMU booted the shell, and `platform` and `print tested`
-  returned the expected output. The nine automated `virt` suites passed again
-  (121 assertions). The default stripped binary also built. With a disc of
-  the seven Assembly/C applications, `hello-asm`, `hello-c`, and `ls` ran in
-  QEMU on the modified kernel.
+## Verification
 
-## RV32IMA migration milestone
+- Primary automated QEMU suite: 11 suites, 136 assertions passed.
+- Legacy `virt`: nine suites, 121 assertions passed.
+- Legacy `sifive_u` and `sifive_e`: seven device-independent suites each
+  passed. Their full `syscall` suite is `virt`-specific: it hardcodes the
+  platform ID, 80-column screen, and presence of an RTC, so it is excluded
+  on SiFive. A direct run on `sifive_u` produced seven expected assertion
+  mismatches from those assumptions; this is not counted as a pass.
+- Manual QEMU tests: UART external interrupt context passed; illegal
+  instruction, direct User Mode UART access, and nested syscall fault each
+  produced the expected panic. The PMP fault reported `mcause=5` and
+  `mtval=0x10000000`.
+- The primary ELF was inspected as ELF32 RISC-V with entry `0x80000000` and
+  RV32I/M/A/Zicsr/Zifencei attributes. QEMU booted the shell and ran
+  `hello-asm`, `hello-c`, `date`, and `ls` from an Assembly/C application disc.
+- The optimized, stripped `make release` binary built successfully.
 
-The current main profile builds for `rv32ima_zicsr_zifencei` with ABI `ilp32`
-and QEMU `virt`; `PROFILE=legacy` retains the original RV32E/`ilp32e` path.
-Output directories are separate. The RV32IMA trap frame saves x0–x31, the
-interrupted stack pointer, and snapshots of `mepc`, `mstatus`, and `mcause`.
-The x16–x31 and stack-pointer preservation test passes after an ECALL. The
-service ID remains in `a5` as an OS-specific convention in both profiles.
+See [Phase 2 architecture](PHASE2_ARCHITECTURE.md) for the exact layout and
+trap policy, and [Computer Architecture coverage](CA_CONCEPTS.md) for the
+verified concept matrix. Reproduce checks with the commands in
+[Building and Running](building.md), adding
+`TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` under WSL.
 
-The RV32IMA exception path now advances `mepc` only for handled ECALLs. An
-illegal-instruction test halted with a UART panic line including `mcause=0x2`,
-`mepc`, and `mtval=0xffffffff`. Strict fault handling exposed pre-existing
-UART pointer mistakes, an uninitialized framebuffer pointer in tests, and an
-invalid User Mode CSR write in the IRQ test; these were corrected.
+## Limits and next phase
 
-Verification in Ubuntu WSL: the main ELF is ELF32 RISC-V with RV32I, M, A,
-Zicsr, and Zifencei attributes and 16-byte stack alignment. All ten main
-automated suites passed (123 assertions); all nine legacy suites passed (121
-assertions). Seven Assembly/C applications built for `ilp32` and were packaged
-in `apps/disc.tar`; QEMU ran `hello-asm`, `hello-c`, `date`, and `ls` from it.
-The default stripped kernel binary also built. The Rust apps were not included
-in the RV32IMA disc because their target and runtime have not been validated.
-The seven device-independent suites also passed on the legacy `sifive_u` and
-`sifive_e` machines. Those platforms have no RTC driver, so their full default
-suite is not expected to pass the RTC-dependent cases.
-
-Remaining Phase 2 work includes configurable 64 MB RAM and PMP review,
-testing timer and external interrupt register preservation, explicit nested
-trap policy, stronger panic context, and migration of the experimental
-`src/reflection.s` register helpers beyond x15. No multitasking, allocator,
-VirtIO graphics, or GUI is implemented yet.
-
-## Reproduce the current checks in WSL
-
-Run from a Linux-native copy of this working tree (the Windows checkout has
-CRLF line endings). The exact compiler prefix may differ in another shell.
-
-```sh
-make build/rv32ima/virt.elf TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc OUTPUT_DEV=2
-make test TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
-make test PROFILE=legacy TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
-cd apps && make disc TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
-cd ..
-riscv64-unknown-elf-readelf -h build/rv32ima/virt.elf
-riscv64-unknown-elf-readelf -A build/rv32ima/virt.elf
-riscv64-unknown-elf-objdump -d build/rv32ima/virt.elf
-```
-
-## Next implementation task
-
-Extend the RV32IMA trap tests to timer and external interrupts, then make the
-`virt` RAM size configurable (target 64 MB) and align the linker, QEMU, PMP,
-stack, and application regions. Run both profiles' suites and the application
-disc after each change. Keep the Rust apps and experimental reflection helpers
-listed as limitations until independently validated.
+The 64 MiB primary memory size is a build-profile choice; runtime memory
+sizing is not implemented. The shell and applications share RAM and a stack.
+There is no allocator, scheduler, independent task isolation, Supervisor Mode,
+Sv32, VirtIO graphics, or native desktop. The main profile's Rust apps and GDB
+flow were not validated in the available toolchain. These are not counted as
+Phase 2 features. Phase 3 can build per-task contexts and scheduling on the
+existing trap frame.

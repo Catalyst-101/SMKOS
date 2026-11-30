@@ -1,0 +1,34 @@
+# Computer Architecture coverage
+
+Status and evidence below are limited to behavior verified through Phase 2.
+"Existing upstream" is not an original SMKOS contribution. A supported ISA
+extension is not claimed as a demonstrated algorithm unless a test uses it.
+
+| Concept | Status | Component and evidence | Nature |
+|---|---|---|---|
+| RV32I, 32 integer registers | Original extension | `Makefile` default profile, `src/irq.s` frame, `tests/test_context.s`; ELF attributes and ECALL/timer/UART tests | Real guest execution |
+| RV32E compatibility | Existing upstream, preserved | `PROFILE=legacy`; nine `virt` suites and seven device-independent suites on each SiFive machine | Real guest execution |
+| M extension | Existing upstream, preserved | `lib/math32.s`, `lib/math64.s`, `tests/test_math32.c`, `tests/test_math64.c`, `tests/test_irq.s` | Real guest execution |
+| A extension | Supported ISA profile | `rv32ima` compiler/QEMU configuration and `misa` boot check; atomic algorithms belong to Phase 5 | Hardware capability, algorithm not implemented |
+| Zicsr | Original extension | `arch/riscv/csr.s`, `src/startup.s`, `src/irq.s`; boot snapshot and panic tests | Real CSR instructions |
+| Zifencei | Supported ISA profile | ELF/QEMU profile; instruction stream synchronization use is planned | Hardware capability, not yet demonstrated |
+| R/I/S/B/U/J instruction formats | Existing upstream and original tests | Assembly across `src/`, `lib/`, `arch/riscv/`; inspect `objdump -d` | Real machine instructions |
+| R-format decoding | Extended upstream | `src/reflection.s` `refl_decode_r_instr`, `refl_get_reg_id`; `tests/test_reflection.c` | Native guest computation |
+| x0 write behavior | Extended upstream | `refl_set_reg` discards writes; `tests/test_reflection.c` | Native guest computation |
+| ABI and stack alignment | Original extension | `kernel/boot.c` called by `src/main.s`; 16-byte check and ELF attributes | Real guest execution |
+| Assembly-to-C calls | Original extension | `src/main.s` to `kernel_boot_check`; QEMU boot message | Real guest execution |
+| Machine/User privilege transition | Existing upstream, preserved | `src/startup.s` `_start` / `mret`; shell executes in U-mode | Real guest execution |
+| `mstatus`, `misa`, `mtvec`, `mie`, `mip`, `mhartid` | Original extension of upstream CSR use | `arch/riscv/csr.s`, `kernel/boot.c`; boot snapshot and checks | Real CSR values |
+| `mepc`, `mcause`, `mtval`, `mscratch` | Extended upstream | `src/irq.s`, `src/system.s`; fault, PMP, and nested-trap panic output | Real trap state |
+| `mcycle`, `minstret` on RV32 | Original implementation | High/low/high readers in `arch/riscv/csr.s`; nonzero boot snapshots | Real architectural counters; not cycle-accurate timing |
+| ELF sections, entry, linker symbols | Original extension | `platforms/virt-rv32ima.ld`, `src/startup.s`; `readelf`, BSS and initialized-data boot checks | Real binary layout |
+| Physical memory map | Original extension | 64 MiB QEMU `virt` profile, linker stack top `0x84000000` | Real QEMU memory map |
+| PMP and MMIO isolation | Extended upstream | NAPOT setup in `src/system.s`; `TEST_NAME=pmp` UART read faults | Real hardware protection, shared RAM remains accessible |
+| ECALL and syscall ABI | Existing upstream, preserved | `src/irq.s` `handle_syscall`, `src/system.s` `sys_call`, `tests/test_syscall.c` | Real privilege transition |
+| Timer interrupt and register preservation | Original extension | `timer_tick_count`, `tests/test_context.s` waits for tick and checks x16–x31 | Real QEMU interrupt |
+| PLIC/UART external interrupt | Extended upstream | `src/irq.s` `handle_ext_irq`, UART driver, injected-input `test_ext_context.s` | Real QEMU interrupt |
+| Nested trap policy | Original implementation | `mscratch` sentinel in `src/irq.s`; `TEST_NAME=nested` | Real controlled fault |
+| Preemptive scheduling and independent tasks | Not implemented | Planned for Phase 3 | None |
+| Dynamic allocation and virtual memory | Not implemented | Planned for Phases 4 and 10 | None |
+| VirtIO graphics and desktop | Not implemented | Planned for Phases 5, 7, and 8 | None |
+| Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

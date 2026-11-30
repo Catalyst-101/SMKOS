@@ -10,3 +10,7 @@
    add system calls, drivers and platforms
 6. [Hardware Support](hardware.md) - supported platforms and devices
 7. [Notes](notes.md) - loose notes and links collected during development
+8. [Phase 2 Architecture](PHASE2_ARCHITECTURE.md) - verified RV32 boot, memory,
+   trap, CSR and protection design
+9. [Implementation Status](IMPLEMENTATION_STATUS.md) - test results and limits
+10. [Computer Architecture Coverage](CA_CONCEPTS.md) - concept evidence matrix

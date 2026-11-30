@@ -56,10 +56,14 @@ make run TEST_NAME=math64           # a single test, output on the console
 The remaining tests (`uart`, `terminal`, `shell`, `stack`) are interactive -
 run them with `make run TEST_NAME=...`.
 
-The `rv32ima` profile adds `context`, which checks x16–x31 and the interrupted
-stack pointer after an ECALL. `make run TEST_NAME=fault` deliberately executes
-an illegal instruction: the expected result is one UART panic line containing
-`mcause=0x2`, `mepc`, and `mtval=0xffffffff`. Stop that QEMU session manually.
+The main `virt` profile uses 64 MiB of RAM. The `rv32ima` profile adds
+`context` and `reflection` to the automated tests. `context` checks x16–x31
+and the interrupted stack pointer after an ECALL and a real timer interrupt.
+`reflection` checks the register helpers and R-format decoder. The manual
+`ext_context` test requires a character sent to QEMU's serial input; it checks
+x16–x31 after a real UART interrupt. The manual `fault`, `pmp`, and `nested`
+tests deliberately panic after an illegal instruction, a User Mode MMIO read,
+and a fault inside a syscall, respectively. Stop those QEMU sessions manually.
 
 The `rv32ima` application disc currently includes the seven Assembly/C apps.
 The Rust apps remain on the legacy target until an RV32IMA Rust target and
@@ -77,5 +81,5 @@ The same works for the whole system: `make debug` and `make gdb`.
 ## Release build
 
 ```bash
-make release                        # optimized, stripped build/virt.bin
+make release                        # optimized, stripped build/rv32ima/virt.bin
 ```

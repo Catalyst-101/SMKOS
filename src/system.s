@@ -13,7 +13,10 @@
 .global sysinit
 .global sys_call
 .global check_stack
+.global check_stack_ptr
 .global panic
+.global panic_trap_reason
+.global panic_nested_reason
 .global idle
 .global sys_sleep
 
@@ -48,6 +51,14 @@ endfn
 # making M-mode unable to reconfigure it until rest
 .if PMP_CUSTOM_CONFIG == 0
 fn setup_pmp
+.if RV32I_PROFILE == 1
+    # One locked 64 MiB NAPOT region grants U-mode access only to RAM.
+    # All MMIO and flash addresses remain unmatched and therefore M-only.
+    li t0, (RAM_START_ADDR >> 2) | (((RAM_END_ADDR - RAM_START_ADDR + 1) >> 3) - 1)
+    csrw pmpaddr0, t0
+    li t0, 0x9f                         # L=1, A=NAPOT, R/W/X=1
+    csrw pmpcfg0, t0
+.else
     li t0, (RAM_START_ADDR / 2) >> 2   # region 0 - addresses before RMA
     csrw pmpaddr0, t0                  # if RAM starts at zero, the region is zero-size
 
@@ -77,6 +88,7 @@ fn setup_pmp
 .endif
 
     csrw pmpcfg0, t2                   # save permissions
+.endif
     ret
 endfn
 .endif
@@ -118,24 +130,50 @@ fn check_stack
 
     li a0, ERR_STACK_OVERFLOW
     call show_error
+    la a0, panic_stack_reason
+    mv a1, zero                        # no interrupted register frame here
     call panic
 
 1:  stack_free 4
     ret
 endfn
 
+# Check a supplied stack pointer while remaining on the safe ISR stack.
+# a0 - interrupted stack pointer
+fn check_stack_ptr
+    la t0, __stack_top
+    li t1, STACK_SIZE
+    sub t1, t0, t1
+    bleu a0, t1, 1f
+    bgtu a0, t0, 1f
+    ret
+1:
+    la a0, panic_stack_reason
+    mv a1, zero
+    tail panic
+endfn
+
 
 fn panic
-    stack_alloc 64
-    push s0, 52
+    mv t0, sp
+    stack_alloc 80
+    push s0, 68
+    sw a0, 12(sp)                      # reason
+    sw a1, 56(sp)                      # interrupted frame or zero
+    sw t0, 52(sp)                      # caller's stack pointer
     csrc mstatus, 0x8                  # prevent nested interrupts during panic
-
     csrr t0, mcause
     sw t0, 0(sp)
     csrr t0, mepc
     sw t0, 4(sp)
     csrr t0, mtval
     sw t0, 8(sp)
+    csrr t0, mstatus
+    sw t0, 48(sp)
+    csrr t0, mhartid
+    sw t0, 60(sp)
+    csrr t0, misa
+    sw t0, 64(sp)
 
     li a0, CFG_STD_ERR
     call cfg_get
@@ -144,46 +182,71 @@ fn panic
     mv a0, s0
     la a1, kernel_panic
     call uart_puts
+    mv a0, s0
+    lw a1, 12(sp)
+    call uart_puts
 
     mv a0, s0
     la a1, panic_cause
-    call uart_puts
-    lw a0, 0(sp)
-    addi a1, sp, 16
-    li a2, 16
-    call utoa
-    mv a0, s0
-    addi a1, sp, 16
-    call uart_puts
-
+    lw a2, 0(sp)
+    call panic_print_hex
     mv a0, s0
     la a1, panic_pc
-    call uart_puts
-    lw a0, 4(sp)
-    addi a1, sp, 16
-    li a2, 16
-    call utoa
-    mv a0, s0
-    addi a1, sp, 16
-    call uart_puts
-
+    lw a2, 4(sp)
+    call panic_print_hex
     mv a0, s0
     la a1, panic_value
-    call uart_puts
-    lw a0, 8(sp)
-    addi a1, sp, 16
-    li a2, 16
-    call utoa
+    lw a2, 8(sp)
+    call panic_print_hex
     mv a0, s0
-    addi a1, sp, 16
-    call uart_puts
-
+    la a1, panic_status
+    lw a2, 48(sp)
+    call panic_print_hex
     mv a0, s0
-    la a1, panic_newline
+    la a1, panic_isa
+    lw a2, 64(sp)
+    call panic_print_hex
+    mv a0, s0
+    la a1, panic_hart
+    lw a2, 60(sp)
+    call panic_print_hex
+    lw t0, 56(sp)
+    beqz t0, 2f
+    lw a2, 8(t0)                       # x2 in the saved trap frame
+    j 3f
+2:
+    lw a2, 52(sp)
+3:
+    mv a0, s0
+    la a1, panic_sp
+    call panic_print_hex
+    mv a0, s0
+    la a1, panic_task
     call uart_puts
 1:
     wfi
     j 1b
+endfn
+
+# a0: UART driver, a1: label, a2: 32-bit value; UART-only, no ECALL.
+fn panic_print_hex
+    stack_alloc 48
+    push s0, 36
+    push s1, 32
+    mv s0, a0
+    mv s1, a2
+    call uart_puts
+    mv a0, s1
+    mv a1, sp
+    li a2, 16
+    call utoa
+    mv a0, s0
+    mv a1, sp
+    call uart_puts
+    pop s1, 32
+    pop s0, 36
+    stack_free 48
+    ret
 endfn
 
 
@@ -249,8 +312,15 @@ endfn
 
 .section .rodata
 
-kernel_panic: .string "Kernel panic!"
+kernel_panic: .string "Kernel panic: "
+panic_trap_reason: .string "unhandled trap"
+panic_nested_reason: .string "nested trap"
+panic_stack_reason: .string "stack overflow"
 panic_cause: .string " mcause=0x"
 panic_pc: .string " mepc=0x"
 panic_value: .string " mtval=0x"
-panic_newline: .string "\n"
+panic_status: .string " mstatus=0x"
+panic_isa: .string " misa=0x"
+panic_hart: .string " hart=0x"
+panic_sp: .string " sp=0x"
+panic_task: .string " task=none\n"

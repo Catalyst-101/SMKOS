@@ -10,7 +10,7 @@
 
 |            | virt        | sifive_u    | sifive_e                     |
 |------------|-------------|-------------|------------------------------|
-| RAM        | 4 MB        | 4 MB        | 16 KB (code runs from flash) |
+| RAM        | 64 MiB main, 4 MiB legacy | 4 MB | 16 KB (code runs from flash) |
 | Screen     | 80x25       | 40x25       | 40x25                        |
 | UART       | NS16550A    | SiFive (2x) | SiFive (2x)                  |
 | RTC        | Goldfish    | -           | -                            |

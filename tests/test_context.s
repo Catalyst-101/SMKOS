@@ -68,6 +68,51 @@ fn main
     mv a0, sp
     call assert_eq
 
+    # Wait for an actual machine timer interrupt while the high registers
+    # carry distinct values. This catches corruption outside the ECALL path.
+    la t0, timer_tick_count
+    lw t1, (t0)
+    li x16, 0x12340010
+    li x17, 0x12340011
+    li x18, 0x12340012
+    li x19, 0x12340013
+    li x20, 0x12340014
+    li x21, 0x12340015
+    li x22, 0x12340016
+    li x23, 0x12340017
+    li x24, 0x12340018
+    li x25, 0x12340019
+    li x26, 0x1234001a
+    li x27, 0x1234001b
+    li x28, 0x1234001c
+    li x29, 0x1234001d
+    li x30, 0x1234001e
+    li x31, 0x1234001f
+1:
+    lw t2, (t0)
+    beq t1, t2, 1b
+    la t0, observed
+    sw x16, 0(t0)
+    sw x17, 4(t0)
+    sw x18, 8(t0)
+    sw x19, 12(t0)
+    sw x20, 16(t0)
+    sw x21, 20(t0)
+    sw x22, 24(t0)
+    sw x23, 28(t0)
+    sw x24, 32(t0)
+    sw x25, 36(t0)
+    sw x26, 40(t0)
+    sw x27, 44(t0)
+    sw x28, 48(t0)
+    sw x29, 52(t0)
+    sw x30, 56(t0)
+    sw x31, 60(t0)
+    la a0, observed
+    la a1, expected
+    li a2, 16
+    call assert_arr
+
     call print_summary
     lw x18, 0(sp)
     lw x19, 4(sp)

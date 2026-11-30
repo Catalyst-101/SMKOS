@@ -24,12 +24,26 @@ _start:
     la sp, __stack_top                 # initialize stack pointer
     mv s0, sp
 
+.if RV32I_PROFILE == 1
+    # QEMU loads initialized data from the ELF. Clear BSS explicitly so
+    # the freestanding kernel does not depend on the loader's zero fill.
+    la t0, __bss_start
+    la t1, __bss_end
+1:
+    bgeu t0, t1, 2f
+    sw zero, (t0)
+    addi t0, t0, 4
+    j 1b
+2:
+.endif
+
     # Initialize the system
 
     stack_alloc
 
     call platform_start
     call sysinit
+    call csr_capture_boot              # privileged snapshot before entering U-mode
 
     # User code can print before it calls scr_init (notably the test suite).
     # Give the shared screen library a valid kernel framebuffer pointer.
