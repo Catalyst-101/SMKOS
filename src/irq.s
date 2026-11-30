@@ -274,8 +274,18 @@ fn handle_timer
 .endif
 
 .if RV32I_PROFILE == 1
-    lw a0, 20(sp)                      # check interrupted sp on the ISR stack
+    addi a0, sp, 12                    # x0 base of the interrupted frame
+    call scheduler_tick                # may replace frame with next task
+    beqz a0, 1f
+    lw t0, 140(sp)                     # selected mepc
+    csrw mepc, t0
+    lw t0, 144(sp)                     # selected mstatus (MPP/MPIE)
+    csrw mstatus, t0
+    j 2f
+1:
+    lw a0, 20(sp)                      # pre-scheduler shared stack check
     call check_stack_ptr
+2:
 .else
     csrrw sp, mscratch, sp
     call check_stack
@@ -381,6 +391,33 @@ fn handle_exception_vector
     irq_stack_alloc
 
     csrr s1, mcause                    # read the interrupt cause
+
+.if RV32I_PROFILE == 1
+    li t0, 8                           # private U-mode scheduling ECALLs
+    bne s1, t0, 5f
+    lw t0, 72(sp)                      # saved a5 service ID
+    li t1, 1                           # legacy sleep and idle services
+    beq t0, t1, 6f
+    li t1, 2
+    beq t0, t1, 6f
+    li t1, 90
+    blt t0, t1, 5f
+    li t1, 92
+    bgt t0, t1, 5f
+    j 7f
+6:
+    call scheduler_is_live
+    beqz a0, 5f                        # retain upstream behavior before start
+7:
+    addi a0, sp, 12
+    call scheduler_ecall               # advances old mepc before switching
+    lw t0, 140(sp)
+    csrw mepc, t0
+    lw t0, 144(sp)
+    csrw mstatus, t0
+    j 3f
+5:
+.endif
 
     li t0, MCAUSE_INT_MASK
     and  t0, s1, t0                    # is it an interrupt (1) or exception (0)?

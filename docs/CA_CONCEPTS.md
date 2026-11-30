@@ -28,7 +28,10 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Timer interrupt and register preservation | Original extension | `timer_tick_count`, `tests/test_context.s` waits for tick and checks x16–x31 | Real QEMU interrupt |
 | PLIC/UART external interrupt | Extended upstream | `src/irq.s` `handle_ext_irq`, UART driver, injected-input `test_ext_context.s` | Real QEMU interrupt |
 | Nested trap policy | Original implementation | `mscratch` sentinel in `src/irq.s`; `TEST_NAME=nested` | Real controlled fault |
-| Preemptive scheduling and independent tasks | Not implemented | Planned for Phase 3 | None |
+| Timer-driven preemptive scheduling | Phase 3 milestone | `kernel/scheduler.c`, `src/irq.s`, `tests/test_scheduler.c`; two CPU-bound tasks progressed without yielding | Real QEMU context switching |
+| Independent task stacks | Phase 3 milestone | Static 4 KiB stacks and distinct addresses verified in `test_scheduler` | Real guest memory layout; no process isolation |
+| Tick sleep and task exit | Phase 3 milestone | Scheduler ECALLs, wake and TERMINATED assertions | Real task state transitions |
+| FCFS/priority/MLFQ scheduling | Not implemented | Remaining Phase 3 work | None |
 | Dynamic allocation and virtual memory | Not implemented | Planned for Phases 4 and 10 | None |
 | VirtIO graphics and desktop | Not implemented | Planned for Phases 5, 7, and 8 | None |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

@@ -12,8 +12,9 @@ machines. The main `virt` profile uses 64 MiB of RAM and one active hart;
 the legacy `virt` profile uses 4 MiB.
 The default `virt` build uses RV32IMA with Zicsr and Zifencei, ABI `ilp32`.
 `PROFILE=legacy` retains the upstream RV32E/M/Zicsr, `ilp32e` configuration.
-The main profile saves all 32 integer registers on traps; multitasking and a
-native graphical desktop remain future work.
+The main profile saves all 32 integer registers on traps. A Phase 3
+round-robin scheduler milestone runs native tasks on separate stacks; the
+full multitasking interface and graphical desktop remain future work.
 
 ## Features
 

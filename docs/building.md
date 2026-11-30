@@ -57,9 +57,12 @@ The remaining tests (`uart`, `terminal`, `shell`, `stack`) are interactive -
 run them with `make run TEST_NAME=...`.
 
 The main `virt` profile uses 64 MiB of RAM. The `rv32ima` profile adds
-`context` and `reflection` to the automated tests. `context` checks x16–x31
+`context`, `reflection`, and `scheduler` to the automated tests. `context`
+checks x16–x31
 and the interrupted stack pointer after an ECALL and a real timer interrupt.
-`reflection` checks the register helpers and R-format decoder. The manual
+`reflection` checks the register helpers and R-format decoder. `scheduler`
+checks timer-driven preemption of two CPU-bound tasks, separate stacks,
+yielding, tick sleep, wakeup, and exit. The manual
 `ext_context` test requires a character sent to QEMU's serial input; it checks
 x16–x31 after a real UART interrupt. The manual `fault`, `pmp`, and `nested`
 tests deliberately panic after an illegal instruction, a User Mode MMIO read,
