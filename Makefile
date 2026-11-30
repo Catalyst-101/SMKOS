@@ -164,3 +164,5 @@ platforms/%.dts: %.dtb
 clean:
 	rm -rf build
 
+include course/course.mk
+
