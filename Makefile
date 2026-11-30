@@ -76,19 +76,21 @@ endif
 #----------------------------------------
 # Project files
 
-VPATH = src src/drivers src/platforms src/hal tests lib
+VPATH = src src/drivers src/platforms src/hal tests lib kernel
 
 SRC := $(wildcard src/*.s)
 SRC += $(wildcard src/hal/*.s)
 SRC += $(wildcard lib/*.s)
 SRC += $(DRIVERS)
 SRC += src/platforms/$(MACHINE).s
+KERNEL_C_SRC := $(wildcard kernel/*.c)
 
 BUILD := build
 # Objects depend on the machine and the output device (assembler symbols),
 # so each combination gets its own directory
 OBJDIR := $(BUILD)/obj-$(MACHINE)-$(OUTPUT_DEV)
 OBJ := $(patsubst %.s, %.o, $(notdir $(SRC)))
+OBJ += $(patsubst %.c, %.o, $(notdir $(KERNEL_C_SRC)))
 OBJ_FILES := $(addprefix $(OBJDIR)/, $(OBJ))
 
 TEST_ASM_SRC := $(wildcard tests/*.s)

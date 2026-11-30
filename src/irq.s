@@ -119,8 +119,12 @@ fn _set_mtimecmp
     mv a2, a0
 
     li t0, MTIME
-    lw a0, (t0)
+    # RV32 needs a stable high/low/high snapshot across a possible rollover.
+1:
     lw a1, 4(t0)
+    lw a0, (t0)
+    lw t1, 4(t0)
+    bne a1, t1, 1b
     mv a3, zero
     call uadd64
 
@@ -177,7 +181,7 @@ fn handle_ext_irq
     irq_stack_alloc
 
     call plic_get_source_id            # load ext IRQ number
-    beqz a0, 3f                        # exit if 0
+    beqz a0, 4f                        # no claim means no completion or stack pop
     push a0, 8                         # save it on the stack otherwise
 
     la t0, external_irq_vector         # compute jump table address
