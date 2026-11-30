@@ -7,7 +7,8 @@
 
 fn main
     stack_alloc
-    call irq_init
+    # platform_start already initialized the timer in Machine Mode.
+    # Reinitializing it here would access privileged CSRs and MMIO from User Mode.
     call test_illegal_op
     call print_summary
     stack_free
