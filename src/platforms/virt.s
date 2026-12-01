@@ -10,6 +10,7 @@
 
 .global platform_start
 .global external_irq_vector
+.global drv_rtc_0
 
 #----------------------------------------
 
@@ -23,7 +24,7 @@ fn platform_start
     call plic_init
 
     la a0, uart_0_buffer
-    li a1, 8
+    li a1, 256
     la a2, uart_0_buffer_data
     call buff_init
 
@@ -80,14 +81,14 @@ endfn
 .align 4
 external_irq_vector:
     .word    0                         # IRQ  0
-    .word    0 /* user defined */      # IRQ  1
-    .word    0 /* user defined */      # IRQ  2
-    .word    0 /* keyboard / mouse */  # IRQ  3
-    .word    0 /* keyboard / mouse */  # IRQ  4
-    .word    0 /* block device */      # IRQ  5
-    .word    0 /* network device */    # IRQ  6
-    .word    0 /* console device */    # IRQ  7
-    .word    0 /* RNG - random nums */ # IRQ  8
+    .word    virtio_block_irq          # IRQ  1: VirtIO MMIO slot 0
+    .word    virtio_block_irq          # IRQ  2: VirtIO MMIO slot 1
+    .word    virtio_block_irq          # IRQ  3: VirtIO MMIO slot 2
+    .word    virtio_block_irq          # IRQ  4: VirtIO MMIO slot 3
+    .word    virtio_block_irq          # IRQ  5: VirtIO MMIO slot 4
+    .word    virtio_block_irq          # IRQ  6: VirtIO MMIO slot 5
+    .word    virtio_block_irq          # IRQ  7: VirtIO MMIO slot 6
+    .word    virtio_block_irq          # IRQ  8: VirtIO MMIO slot 7
     .word    0 /* balloon device */    # IRQ  9
     .word    _virt_uart_0_irq_handler  # IRQ 10 (UART 0)
     .word    0 /* ? */                 # IRQ 11
@@ -101,7 +102,7 @@ drv_uart_0:    .space DRV_UART_STRUCT_SIZE, 0
 drv_rtc_0:     .space DRV_RTC_STRUCT_SIZE, 0
 
 uart_0_buffer:       .space 12, 0
-uart_0_buffer_data:  .space 16, 0
+uart_0_buffer_data:  .space 256, 0
 
 #----------------------------------------
 

@@ -14,6 +14,7 @@
 .include "macros.s"
 
 .global goldfish_rtc_init
+.global goldfish_rtc_time_in_sec
 
 .equ NSEC_PER_SEC, 1000000000
 

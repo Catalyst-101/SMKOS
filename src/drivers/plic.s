@@ -18,6 +18,7 @@
 .global plic_enable_irq
 .global plic_get_source_id
 .global plic_complete
+.global plic_disable_irq
 
 
 .equ ENABLE_REGISTER,     0x2000
@@ -47,10 +48,13 @@ endfn
 # Arguments:
 #    a0 - treshold
 fn plic_set_treshold
+    li t1, 7
+    bgtu a0, t1, 1f
     li t0, PLIC_BASE
     li t2, TRESHOLD_REGISTER
     add t2, t0, t2
     sw a0, (t2) # Set threshold for hart 0
+1:
     ret
 endfn
 
@@ -61,6 +65,12 @@ endfn
 #     a0 - IRQ id
 #     a1 - priority
 fn plic_enable_irq
+    beqz a0, 1f
+    li t2, 31
+    bgtu a0, t2, 1f
+    beqz a1, 1f
+    li t2, 7
+    bgtu a1, t2, 1f
     li t0, PLIC_BASE
     li t1, 4
     mul t1, t1, a0
@@ -74,7 +84,7 @@ fn plic_enable_irq
     lw t0, (t2)
     or t1, t0, t1
     sw t1, (t2)                        # Enable in PLIC enable register
-
+1:
     ret
 endfn
 
@@ -83,6 +93,9 @@ endfn
 # Arguments
 #     a0 - IRQ id
 fn plic_disable_irq
+    beqz a0, 1f
+    li t2, 31
+    bgtu a0, t2, 1f
     li t0, PLIC_BASE
     li t1, 1
     sll a0, t1, a0
@@ -93,6 +106,7 @@ fn plic_disable_irq
     lw t1, (t2)
     and a0, a0, t1
     sw a0, (t2)
+1:  ret
 endfn
 
 

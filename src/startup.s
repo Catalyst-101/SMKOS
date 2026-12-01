@@ -46,6 +46,7 @@ _start:
 .if RV32I_PROFILE == 1
     # PMP is active; M Mode initializes its protected heap and page metadata.
     call memory_init
+    call phase5_init                    # probe and configure QEMU virt devices
 .endif
     call csr_capture_boot              # privileged snapshot before entering U-mode
 

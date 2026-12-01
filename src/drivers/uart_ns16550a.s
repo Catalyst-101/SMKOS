@@ -12,6 +12,7 @@
 
 # dont expose more function from this file!
 .global ns16550a_init
+.global uart_rx_dropped
 
 .equ IER,                       0x1    # Interrupt enable register
 .equ IIR,                       0x2    # Interrupt identification register
@@ -214,19 +215,37 @@ endfn
 #     a0 - self (UARTDriver structure)
 fn ns16550a_irq_handler
     stack_alloc
-
-    lw t0, (a0)                        # BASE_ADDR
-    lbu t1, IIR(t0)                    # Read UART IIR to check interrupt type
-    andi t1, t1, 0x0f                  # Mask interrupt ID
-
-    li t2, 4                           # 0x4 = Received Data Available
-    bne t1, t2, 1f
-        lbu a1, 0(t0)                  # Read received byte to clear the interrupt
-        lw a0, 20(a0)                  # use the buffer pointer, not its field
-        call buff_write                # store byte in a buffer
-
-    # beq t1, 0x2, tx_ready # 0x2 = Transmitter Empty
+    push s0, 8
+    push s1, 4
+    lw s0, (a0)                        # preserve MMIO base across buff_write
+    lw s1, 20(a0)
+    lbu t1, IIR(s0)
+    andi t1, t1, 0x0f
+    li t2, 4                           # received data available
+    beq t1, t2, 1f
+    li t2, 12                          # receiver FIFO timeout
+    bne t1, t2, 2f
 1:
+    lbu t1, LSR(s0)
+    andi t1, t1, UART_LSR_DA
+    beqz t1, 2f
+    lbu a1, (s0)                       # drain FIFO to deassert level IRQ
+    mv a0, s1
+    call buff_write                    # full ring drops newest input byte
+    bgez a0, 3f
+    la t0, uart_rx_dropped
+    lw t1, (t0)
+    addi t1, t1, 1
+    sw t1, (t0)
+3:
+    j 1b
+2:
+    pop s1, 4
+    pop s0, 8
     stack_free
     ret
 endfn
+
+.section .bss
+.align 4
+uart_rx_dropped: .word 0

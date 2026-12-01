@@ -283,6 +283,14 @@ fn cmd_mem
     ret
 endfn
 
+fn cmd_hw
+    stack_alloc
+    call phase5_shell_cmd
+    mv a5, a0
+    stack_free
+    ret
+endfn
+
 
 fn cmd_screenmode
     stack_alloc
@@ -331,6 +339,7 @@ commands: .string "cls"
           .string "screenmode"
           .string "sched"
           .string "mem"
+          .string "hw"
 
 err_unknown: .string "Unknown error"
 err_not_found: .string "Command not found"
@@ -355,4 +364,5 @@ shell_cmd_vector:
         .word cmd_screenmode
         .word cmd_sched
         .word cmd_mem
+        .word cmd_hw
         .word 0

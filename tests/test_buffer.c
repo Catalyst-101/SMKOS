@@ -45,11 +45,25 @@ void test_buffer_read(char* test_case) {
     assert_eq(c2, 2);
 }
 
+void test_buffer_wrapped_full(void) {
+    print_test_name("buff_write", "wrapped full ring");
+    Buffer buff;
+    byte data[8] = {0};
+    buff_init(&buff, 8, data);
+    for (u32 i = 1; i <= 7; ++i) buff_write(&buff, (byte)i);
+    for (u32 i = 1; i <= 5; ++i) assert_eq(buff_read(&buff), i);
+    for (u32 i = 8; i <= 12; ++i) assert_eq(buff_write(&buff, (byte)i), 1);
+    assert_eq(buff_write(&buff, 13), (u32)-1);
+    for (u32 i = 6; i <= 12; ++i) assert_eq(buff_read(&buff), i);
+    assert_eq(buff_read(&buff), (u32)-1);
+}
+
 int main() {
     eol();
 
     test_buffer_write("");
     test_buffer_read("");
+    test_buffer_wrapped_full();
 
     print_summary();
     return 0;
