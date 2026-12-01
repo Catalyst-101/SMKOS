@@ -59,7 +59,8 @@ fn buff_write
     lhu t1, 2(a0)
     sub t2, t1, t0
     bgez t2, 1f
-        sub t2, t0, t1
+        lhu a2, 4(a0)
+        add t2, t2, a2                 # wrapped occupancy is capacity + end - start
 1:
     lhu t0, 4(a0)
     dec t0

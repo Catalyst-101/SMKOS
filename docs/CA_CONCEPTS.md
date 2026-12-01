@@ -1,6 +1,6 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 4.
+Status and evidence below are limited to behavior verified through Phase 5.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -9,7 +9,7 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | RV32I, 32 integer registers | Original extension | `Makefile` default profile, `src/irq.s` frame, `tests/test_context.s`; ELF attributes and ECALL/timer/UART tests | Real guest execution |
 | RV32E compatibility | Existing upstream, preserved | `PROFILE=legacy`; nine `virt` suites and seven device-independent suites on each SiFive machine | Real guest execution |
 | M extension | Existing upstream, preserved | `lib/math32.s`, `lib/math64.s`, `tests/test_math32.c`, `tests/test_math64.c`, `tests/test_irq.s` | Real guest execution |
-| A extension | Supported ISA profile | `rv32ima` compiler/QEMU configuration and `misa` boot check; atomic algorithms belong to Phase 5 | Hardware capability, algorithm not implemented |
+| A extension | Phase 5 implementation | `arch/riscv/atomic.s`, `test_phase5`, `hw atomic`; objdump verified AMO and LR/SC | Real guest atomic instructions |
 | Zicsr | Original extension | `arch/riscv/csr.s`, `src/startup.s`, `src/irq.s`; boot snapshot and panic tests | Real CSR instructions |
 | Zifencei | Supported ISA profile | ELF/QEMU profile; instruction stream synchronization use is planned | Hardware capability, not yet demonstrated |
 | R/I/S/B/U/J instruction formats | Existing upstream and original tests | Assembly across `src/`, `lib/`, `arch/riscv/`; inspect `objdump -d` | Real machine instructions |
@@ -38,10 +38,16 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Counting events and producer/consumer | Phase 3 implementation | ECALLs 99-100, `sched-demo`; producer and consumer each sum to 210 in QEMU | Real guest synchronization |
 | CPU, response, wait, turnaround statistics | Phase 3 implementation | Timer-sampled counters, `sched stats`, `scheduler_api` assertions | Real scheduling observations, not cycle-accurate |
 | Configurable timer interval | Phase 3 implementation | `TICK_MS=32` API test reported 32 ms | Build-time QEMU timer choice |
+| RTC versus scheduler uptime | Phase 5 exposure | `hw stats` reports Goldfish RTC seconds and CLINT-derived ticks/uptime independently | Real guest device reads; tick uptime approximate |
+| UART interrupt input and ring | Phase 5 extension of upstream | 256-byte ring, FIFO drain, wrap/full buffer tests, `hw stats` IRQ and drop counts | Real QEMU UART interrupts |
+| PLIC claim/completion | Phase 5 extension of upstream | bounded vector dispatch, per-source counters, block and UART IRQ counts | Real QEMU interrupt controller |
+| LR/SC, AMO and interrupt-safe lock | Phase 5 implementation | `atomic.s`, `test_phase5`, `hw atomic` race demo | Real RISC-V A extension, single hart |
+| VirtIO MMIO split queue | Phase 5 implementation | descriptor/available/used rings and fences in `kernel/phase5.c`; QEMU block round trip | Real guest-driven DMA/device protocol |
+| VirtIO block storage | Phase 5 implementation | `hw test` wrote and verified sector 0 of a disposable 1 MiB raw image | Functional block sector I/O; no filesystem |
 | SJF/SRTF/MLFQ simulator | Phase 3 implementation | Native `sched-lab` app; custom two-job QEMU workload returned 80% utilization | Educational guest simulation, not kernel dispatch |
 | Kernel dynamic allocation | Phase 4 implementation | `kernel/memory.c`, `test_memory`; split, reuse, coalesce, aligned/calloc, invalid frees, canary, statistics | Real guest allocator in PMP-protected RAM |
 | Physical page ownership | Phase 4 implementation | 512-page owner table, contiguous allocation, 16 reserved graphics pages, worker stack cleanup | Real guest physical pages; no page tables |
 | Memory inspection | Phase 4 implementation | Native `mem` shell command; bounded map, dump, block and stack reports | Real guest inspection, protected addresses rejected |
 | Virtual memory and full process isolation | Not implemented | Requires later privileged/user separation and Sv32 process model | No claim of full isolation |
-| VirtIO graphics and desktop | Not implemented | Planned for Phases 5, 7, and 8 | None |
+| VirtIO graphics and desktop | Not implemented | Planned for later phases; Phase 5 provides VirtIO block only | None |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

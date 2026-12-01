@@ -172,6 +172,7 @@
 .global irq_init
 .global timer_tick_count
 .global external_irq_count
+.global external_irq_sources
 
 
 .section .text
@@ -316,6 +317,15 @@ fn handle_ext_irq
     addi t1, t1, 1
     sw t1, (t0)
 
+    li t1, 15
+    bgtu a0, t1, 2f                    # never index beyond platform vector
+    la t0, external_irq_sources
+    slli t1, a0, 2
+    add t0, t0, t1
+    lw t1, (t0)
+    addi t1, t1, 1
+    sw t1, (t0)
+
     la t0, external_irq_vector         # compute jump table address
     slli t1, a0, 2                     # t1 = a0 * 4
     add t0, t1, t0
@@ -411,6 +421,16 @@ fn handle_exception_vector
     csrw mepc, t0
     j 3f
 9:
+    li t1, 106
+    blt t0, t1, 10f
+    li t1, 108
+    bgt t0, t1, 10f
+    addi a0, sp, 12
+    call phase5_ecall
+    lw t0, 140(sp)
+    csrw mepc, t0
+    j 3f
+10:
     li t1, 1                           # legacy sleep and idle services
     beq t0, t1, 6f
     li t1, 2
@@ -659,6 +679,7 @@ endfn
 .global isr_stack_end
 timer_tick_count: .word 0
 external_irq_count: .word 0
+external_irq_sources: .skip 64
 .align 4
 isr_stack:
 .skip ISR_STACK_SIZE

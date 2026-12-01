@@ -1,7 +1,7 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phases 1-4 are complete for their documented scope on
-the primary single-hart QEMU `virt` profile. Phases 5-12 remain future work.
+Updated 2026-12-01. Phases 1-5 are complete for their documented scope on
+the primary single-hart QEMU `virt` profile. Phases 6-12 remain future work.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -41,7 +41,31 @@ The kernel heap and other live task stacks fault on direct User Mode reads.
 See [Phase 4 memory and protection](PHASE4_MEMORY.md) for allocator rules,
 memory accounting, PMP layout, and remaining isolation limits.
 
+Phase 5 extended UART IRQ buffering, PLIC source accounting, timer/RTC
+inspection, RV32A atomic primitives and interrupt-safe locking, and a native
+modern VirtIO MMIO split-queue block driver. Its `hw` shell command reports
+device state, demonstrates a controlled atomic race, and checks a disposable
+block image. See [Phase 5 hardware](PHASE5_HARDWARE.md) for the architecture,
+manual command, test fixture rules, and supported limits.
+
 ## Verification on 2026-12-01
+
+Phase 5 verification (the earlier Phase 4 evidence remains below):
+Commands used `TOOL=riscv64-unknown-elf` and
+`CC=riscv64-unknown-elf-gcc` in the WSL native copy.
+
+- `make test TEST_TIMEOUT=12`: 18 suites, 299 assertions passed.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
+- `make test TESTS=phase5_block BLOCK_IMAGE=build/rv32ima/phase5-disposable.img
+  TEST_TIMEOUT=12`: 13 assertions passed for a dedicated 1 MiB image.
+- `readelf -h -A build/rv32ima/virt.elf`: ELF32 RISC-V, 16-byte stack
+  alignment, RV32IMA/Zicsr/Zifencei attributes. `objdump -d` showed
+  `amoadd.w.aqrl`, `lr.w.aq`, `sc.w.rl`, `amoswap.w`, and `fence`.
+- QEMU boot with a dedicated 1 MiB modern VirtIO MMIO raw disk: `hw stats`
+  detected 2048 sectors; `hw atomic` printed `unprotected=1 atomic=2`;
+  `hw test` printed `block test PASS`; final stats showed one read, one write,
+  two block IRQs, zero dropped UART bytes and zero block errors. The test
+  runner deliberately terminated QEMU after the interactive commands.
 
 All commands below used `TOOL=riscv64-unknown-elf`
 `CC=riscv64-unknown-elf-gcc` in the WSL native copy:
@@ -85,7 +109,5 @@ stacks are bounded. There is no Supervisor Mode, Sv32, VirtIO graphics, or
 desktop. Scheduler statistics are timer samples; the lab is not cycle
 accurate.
 
-The exact next task is Phase 5's native hardware/device expansion, starting
-with the required driver and synchronization prerequisites in the original
-phase specification. Keep the main and legacy profiles working and verify
-QEMU behavior after each increment.
+The exact next task is Phase 6 from the original phase specification. Keep
+the main and legacy profiles working and verify native QEMU behavior.

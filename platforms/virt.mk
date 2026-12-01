@@ -9,3 +9,7 @@ endif
 ifdef DRIVE
     QEMU_MACHINE_CONFIG += -drive file=$(DRIVE),format=raw,if=pflash,unit=1
 endif
+
+ifdef BLOCK_IMAGE
+    QEMU_MACHINE_CONFIG += -global virtio-mmio.force-legacy=false -drive file=$(BLOCK_IMAGE),format=raw,if=none,id=smkosblk -device virtio-blk-device,drive=smkosblk
+endif
