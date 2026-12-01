@@ -49,12 +49,22 @@ sched-demo cancel
 hello-c
 sched-lab
 sched-lab 2:3,0:1
+mem map
+mem stats
+mem blocks
+mem stack
+mem endian
+mem dump 0x80000000
+mem test
 ```
 
 `sched` also accepts `prio` and `pprio`. `sched-demo` reports `scheduler
 demo PASS` after six native workers finish. `sched-lab` shows SJF, SRTF,
 and MLFQ results for supplied arrival/burst pairs. See
 [Phase 3 scheduler](PHASE3_SCHEDULER.md) for how to interpret the counters.
+`mem test` runs privileged allocator checks and prints zero failures when
+they pass. It deliberately tries invalid and double frees, so the diagnostic
+error counts then increase. See [Phase 4 memory](PHASE4_MEMORY.md).
 
 The `OUTPUT_DEV` option selects the output device(s) - see the
 [README](../README.md#output-options). The default is `5` (screen rendered on
@@ -84,11 +94,15 @@ checks timer-driven preemption of two CPU-bound tasks, separate stacks,
 yielding, tick sleep, wakeup, and exit. `scheduler_policy`, `scheduler_block`,
 and `scheduler_aging` exercise dispatch policies, block/wake, and starvation
 prevention. `scheduler_api` checks creation, validation, events, statistics,
-and worker exit. The manual
+and worker exit. `memory` checks the heap, physical pages, section map,
+inspection bounds, task stack ownership, and cleanup. The manual
 `ext_context` test requires a character sent to QEMU's serial input; it checks
 x16–x31 after a real UART interrupt. The manual `fault`, `pmp`, and `nested`
 tests deliberately panic after an illegal instruction, a User Mode MMIO read,
-and a fault inside a syscall, respectively. Stop those QEMU sessions manually.
+and a fault inside a syscall, respectively. The main profile also has
+`pmp_private`, `pmp_task`, and `pmp_shell`, which deliberately fault on a
+protected heap, a worker stack, and the shell stack. Stop these QEMU
+sessions manually.
 
 The `rv32ima` application disc includes seven inherited Assembly/C apps plus
 `sched-demo` and `sched-lab`.

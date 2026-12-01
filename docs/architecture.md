@@ -1,14 +1,15 @@
 # Architecture
 
-RISC-V OS is a minimalistic operating system for 32-bit RISC-V, mostly written in
-assembly with a freestanding C boot check. It resembles C64's Kernal: a single program runs at a time, on top of
-a small set of system services. There is no scheduler, no MMU and no dynamic
-memory (yet - see [#101](https://github.com/ddrcode/riscv-os/issues/101)).
+SMKOS is a 32-bit RISC-V operating system based on ddrcode/riscv-os. It
+retains upstream Assembly and adds freestanding C subsystems. One foreground
+program is loaded at a time; on the main profile it can create native tasks.
+The kernel now has physical allocators and a scheduler, but no MMU or full
+process isolation.
 
 SMKOS now defaults to an RV32IMA + Zicsr + Zifencei `ilp32` build on QEMU
 `virt`. `PROFILE=legacy` retains the upstream RV32E/`ilp32e` build. The two
-profiles have separate build directories. This migration does not introduce
-multitasking or virtual memory.
+profiles have separate build directories. The main profile implements
+multitasking and physical memory management; virtual memory is future work.
 
 ## Boot sequence
 
@@ -17,7 +18,8 @@ multitasking or virtual memory.
 2. `platform_start` (`src/platforms/<machine>.s`): initializes interrupts and the
    PLIC, configures the drivers, registers devices, fills the system config
 3. `sysinit` (`src/system.s`): sets up PMP and the output devices
-4. `csr_capture_boot` records privileged CPU state for the C boot check
+4. `memory_init` initializes the PMP-protected kernel heap and page owners
+   in Machine Mode; `csr_capture_boot` records privileged CPU state
 5. `mret` drops to User Mode into `main`, which runs the freestanding C boot
    check, starts the main profile's scheduler, and starts the shell
 
@@ -29,23 +31,27 @@ multitasking or virtual memory.
 | `0x0C00_0000` | PLIC                                                |
 | `0x1000_0000` | UART0 (NS16550A)                                    |
 | `0x2200_0000` | FLASH1 - the disc image (TAR)                       |
-| `0x8000_0000` | RAM start; kernel code and data (~24 KB)            |
+| `0x8000_0000` | RAM start; linker-defined kernel sections         |
 | `0x8010_0000` | program area, 256 KB (`PROGRAM_RAM` in `headers/config.s`) |
+| `0x8020_0000` | PMP-protected private kernel region, 256 KiB       |
+| `0x8080_0000` | 2 MiB physical page pool; first 64 KiB reserved    |
 | `0x8400_0000` | Main profile RAM end; stack grows down from here    |
 
 The legacy `virt` stack starts at `0x8040_0000`. The shell and programs it
-loads share the top-of-RAM 4 KiB stack. Phase 3 task slots use separate static
-4 KiB stacks. Interrupt handlers use another 4 KiB stack. The timer validates
-the interrupted task stack before switching.
+loads share the top-of-RAM 4 KiB stack. Worker and idle tasks receive owned
+4 KiB pages from the page pool; the scheduler releases them on exit.
+Interrupt handlers use a separate 4 KiB stack. The timer validates the
+interrupted task stack before switching. See [Phase 4 memory](PHASE4_MEMORY.md).
 
 ## Privilege modes and memory protection
 
 - **Machine Mode** - trap handlers, system functions, drivers
 - **User Mode** - the shell and the programs
-- **PMP** - RAM is readable/writable/executable for User Mode; everything outside
-  RAM (devices, flash) is machine-only, so hardware is reachable only through
-  system calls. Supervisor mode is not used
-  ([#42](https://github.com/ddrcode/riscv-os/issues/42)).
+- **PMP** - the main profile denies its private kernel heap and other live
+  task stacks to User Mode, allows the rest of RAM, and leaves MMIO and flash
+  unmatched and Machine-only. PMP stack permissions change on context
+  switches. Much of the kernel image and task table remain shared, so this
+  does not provide full process isolation. Supervisor Mode is not used.
 
 ## Interrupts and exceptions (`src/irq.s`)
 

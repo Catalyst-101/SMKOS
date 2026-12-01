@@ -47,6 +47,28 @@ At the shell, `sched stats` prints measured counters. `sched rr`,
 `sched fcfs`, `sched prio`, and `sched pprio` change policy. The app disc
 adds `sched-demo`, `sched-demo cancel`, and `sched-lab [arrival:burst,...]`.
 
+## Phase 4 memory inspection (main RV32IMA profile)
+
+The kernel allocator (`kmalloc`, `kcalloc`, `kmemalign`, `kfree`) and page
+allocator (`page_alloc`, `page_free`) are Machine Mode services in
+`headers/memory.h`. They do not return protected heap pointers to User Mode.
+The native shell uses these bounded private ECALLs:
+
+| `a5` | Operation | Inputs | Result |
+|---|---|---|---|
+| 101 | memory statistics | `a0=MemoryStats*` | `a5=0` success or `4` invalid output |
+| 102 | physical map | `a0=MemoryMap*` | `a5=0` success or `4` invalid output |
+| 103 | 16-byte dump | `a0=source`, `a1=MemoryDump*` | `a5=0` success or `4` denied range |
+| 104 | allocator/page self-check | none | `a0=0` when all checks pass |
+| 105 | heap block metadata | `a0=index`, `a1=MemoryBlockInfo*` | `a5=0` success or `4` missing block |
+
+Outputs must fit in the app region or the caller's own task stack. A dump
+source must be within User Mode readable RAM and cannot cross the protected
+kernel region. Dumping MMIO or protected RAM is rejected. The shell commands
+are `mem map`, `mem stats`, `mem blocks`, `mem stack`, `mem endian`,
+`mem dump 0xADDRESS`, and `mem test`. See
+[Phase 4 memory](PHASE4_MEMORY.md) for sizes, accounting, and limitations.
+
 ## System calls
 
 ### Calling convention

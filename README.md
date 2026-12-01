@@ -15,8 +15,9 @@ The default `virt` build uses RV32IMA with Zicsr and Zifencei, ABI `ilp32`.
 The main profile saves all 32 integer registers on traps. Its Phase 3
 single-hart scheduler runs native tasks on separate stacks with round robin,
 FCFS, and priority policies, counting events, measured task statistics, and
-a public task API. Task memory isolation and the graphical desktop remain
-future work.
+a public task API. Phase 4 adds a protected kernel heap, owned physical pages,
+dynamic task stacks, and PMP checks against other live task stacks. Full
+process isolation and the graphical desktop remain future work.
 
 ## Features
 
@@ -40,6 +41,8 @@ services. That program may create concurrent tasks in the main profile.
 - User Mode for the shell and programs, Machine Mode for the system, memory
   protected with PMP
 - standard library: strings, 32/64-bit math, screen, time and file functions
+- bounded kernel heap and physical page allocator on the main profile
+- native `mem` shell inspection of layout, heap, pages, stacks and endianness
 - trivial, read-only file system (TAR-based)
 - external programs (in Assembly, C and Rust), loadable from a disc image
 - Unicode support (including wide characters and emoji)
@@ -47,7 +50,7 @@ services. That program may create concurrent tasks in the main profile.
 ### Planned features
 
 - system events
-- dynamic memory / heap
+- per-process virtual memory and full isolation
 - running on physical devices (Raspberry Pi Pico 2 - in progress, see
   [#114](https://github.com/ddrcode/riscv-os/issues/114))
 

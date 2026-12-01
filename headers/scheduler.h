@@ -25,6 +25,7 @@ typedef struct {
     u32 pc, sp, stack_low, stack_high;
     u32 cpu_ticks, cpu_time_ms, wait_ticks, age_ticks, response_ticks;
     u32 turnaround_ticks, context_switches, stack_bytes, exit_status;
+    u32 stack_used_bytes, stack_allocated_bytes;
     char name[16];
 } SchedulerTaskInfo;
 
@@ -52,6 +53,7 @@ u32 scheduler_get_task_ticks(u32 id);
 u32 scheduler_get_task_stack(u32 id);
 u32 scheduler_get_task_info(u32 id, SchedulerTaskInfo *out);
 u32 scheduler_get_system_info(SchedulerSystemInfo *out);
+u32 scheduler_user_stack_range(u32 address, u32 bytes);
 u32 scheduler_event_wait(u32 event_id);
 u32 scheduler_event_signal(u32 event_id);
 

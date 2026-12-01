@@ -43,6 +43,10 @@ _start:
 
     call platform_start
     call sysinit
+.if RV32I_PROFILE == 1
+    # PMP is active; M Mode initializes its protected heap and page metadata.
+    call memory_init
+.endif
     call csr_capture_boot              # privileged snapshot before entering U-mode
 
     # User code can print before it calls scr_init (notably the test suite).

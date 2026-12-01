@@ -15,3 +15,4 @@
 9. [Implementation Status](IMPLEMENTATION_STATUS.md) - test results and limits
 10. [Computer Architecture Coverage](CA_CONCEPTS.md) - concept evidence matrix
 11. [Phase 3 Scheduler](PHASE3_SCHEDULER.md) - native scheduler, task API, demos and validation
+12. [Phase 4 Memory](PHASE4_MEMORY.md) - physical layout, allocators, PMP and inspection
