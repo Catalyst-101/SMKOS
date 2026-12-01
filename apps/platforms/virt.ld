@@ -3,12 +3,12 @@ ENTRY(_start)
 MEMORY
 {
    /* Program area of the OS (PROGRAM_RAM in headers/config.s) */
-   RAM (rwx)   : ORIGIN = 0x80100000, LENGTH = 256K
+   RAM (rwx)   : ORIGIN = DEFINED(APP_BASE) ? APP_BASE : 0x80100000, LENGTH = 256K
 }
 
 SECTIONS
 {
-    . = 0x80100000;
+    . = ORIGIN(RAM);
     .text : ALIGN(32) {
         *(.text.start);
         *(.text .text.*)

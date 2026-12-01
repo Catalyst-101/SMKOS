@@ -1,7 +1,7 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phases 1-5 are complete for their documented scope on
-the primary single-hart QEMU `virt` profile. Phases 6-12 remain future work.
+Updated 2026-12-01. Phases 1-6 are complete for their documented scope on
+the primary single-hart QEMU `virt` profile. Phases 7-12 remain future work.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -47,6 +47,43 @@ modern VirtIO MMIO split-queue block driver. Its `hw` shell command reports
 device state, demonstrates a controlled atomic race, and checks a disposable
 block image. See [Phase 5 hardware](PHASE5_HARDWARE.md) for the architecture,
 manual command, test fixture rules, and supported limits.
+
+Phase 6 adds a bounded User Mode ECALL ABI (110-130) with pointer validation
+and counters, per-task message queues and file descriptors, read-only TAR
+files, a small persistent VirtIO block filesystem, owned page allocation,
+validated fixed-address ELF32 app spawning, and an editable native shell.
+The original TAR foreground loader and inherited shell commands remain
+available. `ipc-demo` exchanges real messages between two guest tasks;
+`spawn-a.elf` and `spawn-b.elf` run as independent concurrent tasks. See
+[Phase 6 system](PHASE6_SYSTEM.md) and [API](api.md).
+
+## Phase 6 verification on 2026-12-01
+
+Commands used `TOOL=riscv64-unknown-elf` and
+`CC=riscv64-unknown-elf-gcc` in the WSL native test copy. All results below
+were observed after the final source sync; no commit was made.
+
+- `make test TEST_TIMEOUT=12`: 19 suites, 333 assertions passed, including
+  34 Phase 6 syscall, validation, IPC and VFS assertions.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
+- `make -C apps disc`: native archive built with `ipc-demo`, `spawn-a.elf`,
+  and `spawn-b.elf` alongside inherited and earlier SMKOS apps.
+- `make test TESTS=phase6_spawn DRIVE=apps/disc.tar TEST_TIMEOUT=12`:
+  18 assertions passed for two independent ELF tasks, priority and kill.
+- `make test TESTS=phase6_fs BLOCK_IMAGE=build/rv32ima/phase6-disposable.img
+  DRIVE=apps/disc.tar TEST_TIMEOUT=12`: 26 assertions passed using an
+  isolated 1 MiB image. Immediately following, `TESTS=phase6_persist` with
+  the same image passed 12 assertions across a fresh QEMU boot.
+- `readelf -h -A build/rv32ima/virt.elf`: ELF32 RISC-V executable at
+  `0x80000000`, 16-byte stack alignment, RV32IMA/Zicsr/Zifencei attributes.
+  `objdump -d` showed native ECALL and `mret` paths; QEMU boots and runs
+  exercised the guest code.
+- Interactive QEMU runs: `ipc-demo` printed PASS; `spawn spawn-a.elf` and
+  `spawn spawn-b.elf` ran concurrently in separate task slots and exited;
+  `write note hello-phase-six` then `cat note` returned the written content;
+  history, cursor editing, tab completion, diagnostics, `run hello-c`, and
+  `archlab 2:3,0:1` worked. `reboot` displayed a second boot banner and
+  `shutdown` exited QEMU with status 0.
 
 ## Verification on 2026-12-01
 
@@ -109,5 +146,13 @@ stacks are bounded. There is no Supervisor Mode, Sv32, VirtIO graphics, or
 desktop. Scheduler statistics are timer samples; the lab is not cycle
 accurate.
 
-The exact next task is Phase 6 from the original phase specification. Keep
-the main and legacy profiles working and verify native QEMU behavior.
+Phase 6 limits: the flat writable filesystem stores 16 files of at most
+512 bytes each, with names under 20 bytes and no directories; each task has
+four descriptors and a four-message queue. ELF spawning supports two fixed
+load slots and validated ELF32 executables, without relocation or full
+process address-space isolation. `disasm` reports instruction fields, not
+complete mnemonics; `gui` awaits a guest graphics device in Phase 7.
+Architectural counters reported under QEMU are not physical CPU timing.
+
+The exact next task is Phase 7: add guest-driven VirtIO graphics and a GUI
+that shares this kernel with the serial shell, while preserving both profiles.

@@ -47,6 +47,7 @@ fn file_scan_dir
 1:
     mv a1, sp
     syscall SYSFN_FILE_INFO
+    bnez a5, 3f                        # invalid/end-of-archive header
 
     lbu t0, 9(sp)
     beqz t0, 3f                        # Exit for empty filename

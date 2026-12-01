@@ -19,7 +19,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -70,7 +70,7 @@ QEMU_CMD := qemu-system-riscv32 -machine $(MACHINE) -bios none \
             -cpu rv32,pmp=true,$(QEMU_EXTENSIONS) -nographic $(QEMU_MACHINE_CONFIG)
 
 # Interactive run: serial console on the terminal, QEMU monitor on Ctrl-Q
-QEMU := $(QEMU_CMD) -echr 17 -serial mon:stdio -serial file:riscv-os.log
+QEMU := $(QEMU_CMD) -echr 17 -serial mon:stdio -serial file:riscv-os.log $(QEMU_TRACE)
 
 # Non-interactive run used by the tests
 QEMU_TEST := $(QEMU_CMD) -serial stdio -monitor none

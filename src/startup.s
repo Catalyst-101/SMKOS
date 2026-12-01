@@ -47,6 +47,7 @@ _start:
     # PMP is active; M Mode initializes its protected heap and page metadata.
     call memory_init
     call phase5_init                    # probe and configure QEMU virt devices
+    call phase6_init                    # protected syscall, IPC, and VFS state
 .endif
     call csr_capture_boot              # privileged snapshot before entering U-mode
 

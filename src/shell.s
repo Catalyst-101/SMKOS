@@ -16,6 +16,8 @@
 .global exec_cmd
 .global show_error
 .global show_date_time
+.global prompt
+.global shell_run_named
 
 .align 4
 fn shell_init
@@ -45,10 +47,19 @@ endfn
 
 
 fn shell_command_loop
+.if RV32I_PROFILE == 1
+    stack_alloc 128
+.else
     stack_alloc 64
+.endif
 1:
         mv a0, sp
+.if RV32I_PROFILE == 1
+        li a1, 128
+        call shell_read_line
+.else
         call read_line
+.endif
         beqz a0, 1b
             li a0, '\n'
             call printc
@@ -56,7 +67,11 @@ fn shell_command_loop
             call exec_cmd
         j 1b
 
+.if RV32I_PROFILE == 1
+    stack_free 128
+.else
     stack_free 64
+.endif
     ret
 endfn
 
@@ -87,10 +102,22 @@ fn exec_cmd
         j 2f
 
 11:
+.if RV32I_PROFILE == 1
+    li t1, 9
+    bge a0, t1, 12f
+.endif
     addr_from_vec shell_cmd_vector, a0, t0
 
     pop a0, 4                          # restore args addr from the stack
     jalr t0                            # call the system function
+    j 2f
+.if RV32I_PROFILE == 1
+12:
+    mv a1, a0                          # new command id
+    pop a0, 4                          # arguments string
+    call phase6_shell_cmd
+    mv a5, a0
+.endif
 
 2:
     beqz a5, 3f                        # check for errors
@@ -247,6 +274,30 @@ fn run_prog
     ret
 endfn
 
+# C ABI: run a named TAR app using the inherited foreground loader.
+# a0=name, a1=optional arguments; returns shell error code in a0.
+fn shell_run_named
+    stack_alloc 32
+    push s0, 24
+    push s1, 20
+    mv s0, a0
+    mv s1, a1
+    call file_find
+    beqz a0, 1f
+    mv a1, s0
+    mv a2, s1
+    call run_prog
+    mv a0, a5
+    j 2f
+1:
+    li a0, ERR_CMD_NOT_FOUND
+2:
+    pop s1, 20
+    pop s0, 24
+    stack_free 32
+    ret
+endfn
+
 
 fn cmd_print
     stack_alloc
@@ -340,6 +391,62 @@ commands: .string "cls"
           .string "sched"
           .string "mem"
           .string "hw"
+.if RV32I_PROFILE == 1
+          .string "help"
+          .string "clear"
+          .string "about"
+          .string "version"
+          .string "echo"
+          .string "history"
+          .string "date"
+          .string "uptime"
+          .string "ps"
+          .string "tasks"
+          .string "cpuinfo"
+          .string "memmap"
+          .string "meminfo"
+          .string "heapinfo"
+          .string "stackinfo"
+          .string "interrupts"
+          .string "devices"
+          .string "diskinfo"
+          .string "syscalls"
+          .string "ls"
+          .string "cat"
+          .string "touch"
+          .string "write"
+          .string "rm"
+          .string "df"
+          .string "pwd"
+          .string "cd"
+          .string "sleep"
+          .string "scheduler"
+          .string "uart"
+          .string "virtio"
+          .string "timer"
+          .string "top"
+          .string "cp"
+          .string "mv"
+          .string "format"
+          .string "reboot"
+          .string "shutdown"
+          .string "spawn"
+          .string "kill"
+          .string "priority"
+          .string "regs"
+          .string "csr"
+          .string "pmp"
+          .string "memdump"
+          .string "decode"
+          .string "disasm"
+          .string "benchmark"
+          .string "theme"
+          .string "settings"
+          .string "run"
+          .string "archlab"
+          .string "gui"
+          .string "mkdir"
+.endif
 
 err_unknown: .string "Unknown error"
 err_not_found: .string "Command not found"
@@ -347,6 +454,7 @@ err_missing_arg: .string "Missing argument"
 err_not_supported: .string "Not supported"
 err_invalid_argument: .string "Invalid argument"
 err_stack_overflow: .string "Stack overflow"
+err_unavailable: .string "Unavailable or not found"
 
 errors: .word err_unknown
         .word err_not_found
@@ -354,6 +462,7 @@ errors: .word err_unknown
         .word err_not_supported
         .word err_invalid_argument
         .word err_stack_overflow
+        .word err_unavailable
 
 shell_cmd_vector:
         .word show_error
