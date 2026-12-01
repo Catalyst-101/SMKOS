@@ -17,6 +17,36 @@ The constants used below (`SYSFN_*`, `ERR_*`, `CFG_*`, `DEV_*`) are defined in
 The test in [`tests/test_syscall.c`](../tests/test_syscall.c) exercises the interface
 described here (`make run TEST_NAME=syscall`).
 
+## Phase 3 task API (main RV32IMA profile)
+
+The scheduler adds private User Mode ECALLs 90-100 on `virt`. These are
+separate from the inherited `SYSFN_*` table. `headers/scheduler.h` defines
+the C task/system structures and wrappers; `apps/common/scheduler.s`
+provides native application wrappers. All tasks share one address space.
+
+| `a5` | Operation | Inputs | Result |
+|---|---|---|---|
+| 90 | yield | none | task is rescheduled |
+| 91 | sleep | `a0=ticks` | task sleeps for ticks |
+| 92 | exit | `a0=status` | task terminates |
+| 93 | set policy | `a0=0..3` | `a5=0` success or `4` invalid |
+| 94 | block | none | task waits for explicit wake |
+| 95 | wake | `a0=task ID` | `a5=0` success or `4` invalid |
+| 96 | create named task | `a0=entry`, `a1=priority`, `a2=name` | `a0=ID` or `-1` |
+| 97 | task info | `a0=ID`, `a1=output pointer` | `a5=0` success or `4` invalid |
+| 98 | system info | `a0=output pointer` | `a5=0` success or `4` invalid |
+| 99 | event wait | `a0=event ID (1..8)` | consumes signal or blocks |
+| 100 | event signal | `a0=event ID (1..8)` | wakes waiter or stores signal |
+
+Task priorities are 1-255; policy IDs are round robin 0, FCFS 1,
+cooperative priority 2, and preemptive priority 3. Slot 0 is the shell,
+slot 1 is idle, and IDs 2-7 are workers. Error handling and exact task
+statistics are described in [Phase 3 scheduler](PHASE3_SCHEDULER.md).
+
+At the shell, `sched stats` prints measured counters. `sched rr`,
+`sched fcfs`, `sched prio`, and `sched pprio` change policy. The app disc
+adds `sched-demo`, `sched-demo cancel`, and `sched-lab [arrival:burst,...]`.
+
 ## System calls
 
 ### Calling convention
@@ -34,8 +64,10 @@ All other registers are preserved across the call. Unless stated otherwise,
 An unknown or unassigned function id (including `0` and ids above `SYSFN_LAST_FN_ID`)
 returns `ERR_NOT_SUPPORTED` in `a5`.
 
-System functions execute in Machine Mode, with interrupts disabled - except
-`sleep` and `idle`, which wait with interrupts enabled.
+System functions enter Machine Mode with interrupts disabled. On the main
+profile after scheduling starts, `sleep` and `idle` block the caller and
+dispatch another User Mode task. Before scheduling starts, they use the
+upstream interrupt-enabled wait behavior.
 
 In assembly use the `syscall` macro from [`headers/macros.s`](../headers/macros.s):
 

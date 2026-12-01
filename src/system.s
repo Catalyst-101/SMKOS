@@ -297,7 +297,7 @@ fn sys_sleep
     stack_alloc
     push a0, 8
 
-    li t0, 16                          # compute how many timer IRQs to wait
+    li t0, SCHED_TICK_MS               # compute how many timer IRQs to wait
     divu t0, a1, t0                    # assuming the frequency is 16ms
     seqz t1, t0                        # wait for at least one tick, otherwise
     add t0, t0, t1                     # the counter below would wrap around

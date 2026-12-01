@@ -26,6 +26,14 @@
 # Defines the total size of a stack used be IRQ handlers.
 .set ISR_STACK_SIZE, 4096
 
+# One timer scheduling quantum in milliseconds; the build may override it.
+.ifndef SCHED_TICK_MS
+.set SCHED_TICK_MS, 16
+.endif
+.if SCHED_TICK_MS < 1 || SCHED_TICK_MS > 1000
+.error "SCHED_TICK_MS must be between 1 and 1000"
+.endif
+
 # Indicates whether the platform on which the OS will be running has
 # M or Zmmul extension. If not, the OS provides a fallback solution
 # that lets to execute math instructions (div, mul, etc) without any

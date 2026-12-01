@@ -60,6 +60,9 @@ export COMMON := $(ROOT)/$(OUT)/common.o
 MAKE := OUT=$(ROOT)/$(OUT) make --warn-undefined-variables --no-print-directory
 
 APPS := hello-asm hello-c date ls fbdump snake tetris
+ifeq ($(PROFILE),rv32ima)
+APPS += sched-demo sched-lab
+endif
 APP_TARGETS := $(addsuffix .elf, $(addprefix $(OUT)/, $(APPS)))
 APP_RELEASES := $(addprefix $(RELEASE)/, $(APPS))
 APP_DEBUGS := $(addprefix $(DEBUG)/, $(APPS))
