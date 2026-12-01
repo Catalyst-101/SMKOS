@@ -162,7 +162,9 @@
     lw t0, 20(sp)                      # interrupted sp saved in x2 slot
     csrw mscratch, t0
     pop_all
-    stack_free 160
+    # x1 now belongs to the selected task. stack_free would reload the
+    # outgoing trap's ra from 156(sp) and corrupt a switched-in context.
+    addi sp, sp, 160
     csrrw sp, mscratch, sp
 .endm
 .endif
@@ -402,7 +404,7 @@ fn handle_exception_vector
     beq t0, t1, 6f
     li t1, 90
     blt t0, t1, 5f
-    li t1, 92
+    li t1, 95
     bgt t0, t1, 5f
     j 7f
 6:
