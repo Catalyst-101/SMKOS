@@ -1,6 +1,6 @@
 # SMKOS implementation status
 
-Updated 2026-11-30. Phase 2 is complete for the primary QEMU `virt` profile.
+Updated 2026-12-01. Phase 2 is complete for the primary QEMU `virt` profile.
 The working tree changes for this phase are uncommitted. The primary profile
 is RV32IMA/Zicsr/Zifencei with the `ilp32` ABI, 64 MiB RAM, and one active
 hart. `PROFILE=legacy` retains RV32E/M/Zicsr with `ilp32e` and 4 MiB RAM on
@@ -65,26 +65,40 @@ verified concept matrix. Reproduce checks with the commands in
 [Building and Running](building.md), adding
 `TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` under WSL.
 
-## Phase 3: first scheduler milestone
+## Phase 3: scheduler progress
 
-The working tree adds a static single-hart round-robin scheduler in
+The prior milestone added a static single-hart round-robin scheduler in
 `kernel/scheduler.c`. Timer interrupts from User Mode can now save and select
 full RV32IMA contexts on separate task stacks. The shell starts the scheduler
 with an idle task. Private ECALLs handle yield, tick sleep, and exit; existing
 idle and sleep services use the scheduler once it starts. A QEMU test ran two
 CPU-bound tasks without voluntary yields and a third task that yielded,
 slept, woke, and exited. Both busy tasks kept distinct `s2` values through
-switches. All 12 scheduler assertions passed. The primary suite now has 12
-suites and 148 passing assertions; the legacy virt suite still has
-nine suites and 121 passing assertions. A normal QEMU shell run with scheduling
+switches. The original scheduler test passed 12 assertions. A normal QEMU
+shell run with scheduling
 enabled launched Assembly/C applications and listed the disc.
 The optimized `make release` image also built after adding the missing
 freestanding `memset` routine that GCC emits at `-Os`.
 
-See [Phase 3 scheduler](PHASE3_SCHEDULER.md) for the context format, test
-evidence, and remaining requirements. This milestone does **not** complete
-Phase 3: policy selection, richer task states and statistics, public task
-control, and native multi-task demonstrations remain.
+The next increment adds FCFS, cooperative priority, and preemptive priority
+while keeping round robin as default. ECALL 93 changes policy at runtime;
+READY tasks age while waiting under preemptive priority. ECALLs 94–95 block
+and wake tasks. The policy test exposed a trap-exit bug: `stack_free` overwrote
+the selected task's `ra` with the outgoing task's value. The RV32IMA exit
+path now preserves the selected `ra`, and a task-return test passes.
+
+The primary suite now has 15 suites and 180 passing assertions, including
+19 policy, eight block/wake, and five starvation-prevention assertions. The
+legacy `virt` suite still has nine suites and 121 passing assertions. QEMU
+booted the shell and ran `platform`, `hello-asm`, `hello-c`, `date`, and `ls`
+with the new scheduler. The optimized release binary built, and ELF inspection
+confirmed ELF32 RISC-V, entry `0x80000000`, 16-byte stack alignment, and
+RV32IMA/Zicsr/Zifencei attributes. Disassembly showed native CSR and ECALL
+instructions in the scheduler path.
+
+See [Phase 3 scheduler](PHASE3_SCHEDULER.md) for the context format, tests,
+and remaining requirements. Phase 3 is not complete: public task creation,
+wait queues, richer statistics, and native multi-task demonstrations remain.
 
 ## Phase 2 limits and later phases
 
@@ -93,5 +107,5 @@ sizing is not implemented. The shell and applications share RAM and a stack.
 There is no allocator, independent task isolation, Supervisor Mode,
 Sv32, VirtIO graphics, or native desktop. The main profile's Rust apps and GDB
 flow were not validated in the available toolchain. These are not counted as
-Phase 2 features. Continue Phase 3 with task policy selection and lifecycle
-integration on the existing trap frame.
+Phase 2 features. Continue Phase 3 with task creation through a validated
+kernel interface, wait queues, and measurable task statistics.

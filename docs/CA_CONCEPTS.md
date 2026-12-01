@@ -31,7 +31,10 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Timer-driven preemptive scheduling | Phase 3 milestone | `kernel/scheduler.c`, `src/irq.s`, `tests/test_scheduler.c`; two CPU-bound tasks progressed without yielding | Real QEMU context switching |
 | Independent task stacks | Phase 3 milestone | Static 4 KiB stacks and distinct addresses verified in `test_scheduler` | Real guest memory layout; no process isolation |
 | Tick sleep and task exit | Phase 3 milestone | Scheduler ECALLs, wake and TERMINATED assertions | Real task state transitions |
-| FCFS/priority/MLFQ scheduling | Not implemented | Remaining Phase 3 work | None |
+| FCFS and priority scheduling | Phase 3 milestone | Runtime policy ECALL, `tests/test_scheduler_policy.c`; cooperative and preemptive behavior | Real guest dispatch decisions |
+| Priority aging | Phase 3 milestone | Waiting-tick bonus, `tests/test_scheduler_aging.c` | Real starvation prevention; 32-tick aging step |
+| Event block and wake | Phase 3 milestone | ECALLs 94–95, `tests/test_scheduler_block.c` | Real BLOCKED/READY transition |
+| SJF/SRTF/MLFQ simulator | Not implemented | Remaining Phase 3 work | None |
 | Dynamic allocation and virtual memory | Not implemented | Planned for Phases 4 and 10 | None |
 | VirtIO graphics and desktop | Not implemented | Planned for Phases 5, 7, and 8 | None |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

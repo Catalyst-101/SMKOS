@@ -62,7 +62,9 @@ checks x16–x31
 and the interrupted stack pointer after an ECALL and a real timer interrupt.
 `reflection` checks the register helpers and R-format decoder. `scheduler`
 checks timer-driven preemption of two CPU-bound tasks, separate stacks,
-yielding, tick sleep, wakeup, and exit. The manual
+yielding, tick sleep, wakeup, and exit. `scheduler_policy`, `scheduler_block`,
+and `scheduler_aging` exercise dispatch policies, block/wake, and starvation
+prevention. The manual
 `ext_context` test requires a character sent to QEMU's serial input; it checks
 x16–x31 after a real UART interrupt. The manual `fault`, `pmp`, and `nested`
 tests deliberately panic after an illegal instruction, a User Mode MMIO read,
