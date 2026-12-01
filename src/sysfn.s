@@ -53,6 +53,11 @@ endfn
 
 
 fn sysfn_exit
+    stack_alloc
+    push a0, 8
+    call scheduler_cancel_app_tasks    # invalidate children using app code
+    pop a0, 8
+    stack_free
     la t1, program_return_address
     lw t0, (t1)
     beqz t0, 1f

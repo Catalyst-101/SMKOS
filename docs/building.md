@@ -24,6 +24,7 @@ make                    # OS binary for the default machine (virt)
 cd apps && make disc    # applications disc image (apps/disc.tar)
 cd ..
 make PROFILE=legacy     # RV32E compatibility build
+make TICK_MS=32          # choose a 32 ms scheduler/timer tick (default 16)
 ```
 
 ## Running
@@ -36,6 +37,24 @@ make run MACHINE=sifive_u DRIVE=apps/disc.tar
 
 Machines: `virt` (default), `sifive_u`, `sifive_e` (no disc support).
 Inside QEMU press `Ctrl-Q C` for the QEMU console; `quit` exits.
+
+With the primary profile and application disc, try these at the OS prompt:
+
+```text
+sched stats
+sched fcfs
+sched rr
+sched-demo
+sched-demo cancel
+hello-c
+sched-lab
+sched-lab 2:3,0:1
+```
+
+`sched` also accepts `prio` and `pprio`. `sched-demo` reports `scheduler
+demo PASS` after six native workers finish. `sched-lab` shows SJF, SRTF,
+and MLFQ results for supplied arrival/burst pairs. See
+[Phase 3 scheduler](PHASE3_SCHEDULER.md) for how to interpret the counters.
 
 The `OUTPUT_DEV` option selects the output device(s) - see the
 [README](../README.md#output-options). The default is `5` (screen rendered on
@@ -64,13 +83,15 @@ and the interrupted stack pointer after an ECALL and a real timer interrupt.
 checks timer-driven preemption of two CPU-bound tasks, separate stacks,
 yielding, tick sleep, wakeup, and exit. `scheduler_policy`, `scheduler_block`,
 and `scheduler_aging` exercise dispatch policies, block/wake, and starvation
-prevention. The manual
+prevention. `scheduler_api` checks creation, validation, events, statistics,
+and worker exit. The manual
 `ext_context` test requires a character sent to QEMU's serial input; it checks
 x16–x31 after a real UART interrupt. The manual `fault`, `pmp`, and `nested`
 tests deliberately panic after an illegal instruction, a User Mode MMIO read,
 and a fault inside a syscall, respectively. Stop those QEMU sessions manually.
 
-The `rv32ima` application disc currently includes the seven Assembly/C apps.
+The `rv32ima` application disc includes seven inherited Assembly/C apps plus
+`sched-demo` and `sched-lab`.
 The Rust apps remain on the legacy target until an RV32IMA Rust target and
 runtime are validated; `make build-rust` in `apps/` reports this limitation.
 

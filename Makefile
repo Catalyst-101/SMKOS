@@ -5,6 +5,7 @@
 
 MACHINE ?= virt
 PROFILE ?= rv32ima
+TICK_MS ?= 16
 
 # Output device(s), see README. Tests print plain text to the serial console,
 # except the "terminal" test which exercises the terminal emulation.
@@ -18,7 +19,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -58,10 +59,10 @@ else
 $(error Unknown PROFILE=$(PROFILE); use rv32ima or legacy)
 endif
 HEADERS := -I headers
-ASFLAGS := -march=$(ARCH) -mabi=$(ABI) $(HEADERS) --defsym OUTPUT_DEV=$(OUTPUT_DEV) --defsym m_$(MACHINE)=1 $(PROFILE_ASFLAG)
+ASFLAGS := -march=$(ARCH) -mabi=$(ABI) $(HEADERS) --defsym OUTPUT_DEV=$(OUTPUT_DEV) --defsym m_$(MACHINE)=1 --defsym SCHED_TICK_MS=$(TICK_MS) $(PROFILE_ASFLAG)
 # A single RWX segment is fine for a bare-metal image, silence the linker's warning about it
 CFLAGS := -march=$(ARCH) -mabi=$(ABI)  -nostdlib -static $(HEADERS) -T $(LINKER_SCRIPT) \
-          -ffunction-sections -fdata-sections -Wl,--no-warn-rwx-segments
+          -ffunction-sections -fdata-sections -DSCHED_TICK_MS=$(TICK_MS) -Wl,--no-warn-rwx-segments
 LDFLAGS := -A$(ARCH) -melf32lriscv -T $(LINKER_SCRIPT) -static -nostdlib \
            --no-warn-rwx-segments
 
@@ -106,7 +107,7 @@ KERNEL_C_SRC := $(wildcard kernel/*.c)
 BUILD := build/$(PROFILE)
 # Objects depend on the machine and the output device (assembler symbols),
 # so each combination gets its own directory
-OBJDIR := $(BUILD)/obj-$(MACHINE)-$(OUTPUT_DEV)
+OBJDIR := $(BUILD)/obj-$(MACHINE)-$(OUTPUT_DEV)-tick$(TICK_MS)
 OBJ := $(patsubst %.s, %.o, $(notdir $(SRC)))
 OBJ += $(patsubst %.c, %.o, $(notdir $(KERNEL_C_SRC)))
 OBJ_FILES := $(addprefix $(OBJDIR)/, $(OBJ))

@@ -201,7 +201,7 @@ endfn
 
 
 fn init_timer
-    .set SYSTEM_TIMER_INTERVAL, (CPU_FREQUENCY * 60) / 1000
+    .set SYSTEM_TIMER_INTERVAL, (CPU_FREQUENCY * SCHED_TICK_MS) / 1000
     stack_alloc
     li a0, SYSTEM_TIMER_INTERVAL
     call _set_mtimecmp
@@ -260,7 +260,7 @@ endfn
 # but it could be handling supervisor-level too (IRQ 5)
 # The default tick interval is set to roughly 60ms
 fn handle_timer
-    .set SYSTEM_TIMER_INTERVAL, (CPU_FREQUENCY * 16) / 1000
+    .set SYSTEM_TIMER_INTERVAL, (CPU_FREQUENCY * SCHED_TICK_MS) / 1000
     irq_stack_alloc
 
     li a0, SYSTEM_TIMER_INTERVAL
@@ -331,6 +331,9 @@ fn handle_ext_irq
     pop a0, 8                          # retrieve IRQ id
     call plic_complete                 # and mark processing as complete
 4:
+.if RV32I_PROFILE == 1
+    call scheduler_external_event      # wake a task waiting for external input
+.endif
     irq_stack_free
     mret
 endfn
@@ -402,10 +405,16 @@ fn handle_exception_vector
     beq t0, t1, 6f
     li t1, 2
     beq t0, t1, 6f
+    li t1, 4                           # worker calling ordinary SYSFN_EXIT
+    beq t0, t1, 8f
     li t1, 90
     blt t0, t1, 5f
-    li t1, 95
+    li t1, 100
     bgt t0, t1, 5f
+    j 7f
+8:
+    call scheduler_is_worker
+    beqz a0, 5f                        # foreground app exit stays upstream
     j 7f
 6:
     call scheduler_is_live

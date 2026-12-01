@@ -1,6 +1,6 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 2.
+Status and evidence below are limited to behavior verified through Phase 3.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -34,7 +34,11 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | FCFS and priority scheduling | Phase 3 milestone | Runtime policy ECALL, `tests/test_scheduler_policy.c`; cooperative and preemptive behavior | Real guest dispatch decisions |
 | Priority aging | Phase 3 milestone | Waiting-tick bonus, `tests/test_scheduler_aging.c` | Real starvation prevention; 32-tick aging step |
 | Event block and wake | Phase 3 milestone | ECALLs 94–95, `tests/test_scheduler_block.c` | Real BLOCKED/READY transition |
-| SJF/SRTF/MLFQ simulator | Not implemented | Remaining Phase 3 work | None |
+| Task control blocks and public creation | Phase 3 implementation | `kernel/scheduler.c`, `headers/scheduler.h`, `tests/test_scheduler_api.c`; ID, parent, name, privilege, states, bounded stack | Real guest tasks, shared address space |
+| Counting events and producer/consumer | Phase 3 implementation | ECALLs 99-100, `sched-demo`; producer and consumer each sum to 210 in QEMU | Real guest synchronization |
+| CPU, response, wait, turnaround statistics | Phase 3 implementation | Timer-sampled counters, `sched stats`, `scheduler_api` assertions | Real scheduling observations, not cycle-accurate |
+| Configurable timer interval | Phase 3 implementation | `TICK_MS=32` API test reported 32 ms | Build-time QEMU timer choice |
+| SJF/SRTF/MLFQ simulator | Phase 3 implementation | Native `sched-lab` app; custom two-job QEMU workload returned 80% utilization | Educational guest simulation, not kernel dispatch |
 | Dynamic allocation and virtual memory | Not implemented | Planned for Phases 4 and 10 | None |
 | VirtIO graphics and desktop | Not implemented | Planned for Phases 5, 7, and 8 | None |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

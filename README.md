@@ -12,10 +12,11 @@ machines. The main `virt` profile uses 64 MiB of RAM and one active hart;
 the legacy `virt` profile uses 4 MiB.
 The default `virt` build uses RV32IMA with Zicsr and Zifencei, ABI `ilp32`.
 `PROFILE=legacy` retains the upstream RV32E/M/Zicsr, `ilp32e` configuration.
-The main profile saves all 32 integer registers on traps. A Phase 3
+The main profile saves all 32 integer registers on traps. Its Phase 3
 single-hart scheduler runs native tasks on separate stacks with round robin,
-FCFS, and priority policies; the
-full multitasking interface and graphical desktop remain future work.
+FCFS, and priority policies, counting events, measured task statistics, and
+a public task API. Task memory isolation and the graphical desktop remain
+future work.
 
 ## Features
 
@@ -24,7 +25,8 @@ full multitasking interface and graphical desktop remain future work.
 The OS has reached the MVP state: it is complete enough to load and run external
 programs. Conceptually it is closer to C64's
 [Kernal](https://en.wikipedia.org/wiki/KERNAL) than to Linux or any RTOS -
-a single program runs at a time, on top of a small set of system services.
+one foreground program loads at a time, on top of a small set of system
+services. That program may create concurrent tasks in the main profile.
 
 ### Implemented features
 
@@ -61,8 +63,8 @@ additionally need rustup (the toolchain itself is pinned in
 
 On Ubuntu WSL with `riscv64-unknown-elf-gcc`, append
 `TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` to `make` commands.
-Build output is under `build/<profile>/`. The default RV32IMA disc currently
-contains the seven Assembly/C apps; the Rust apps are not yet validated for
+Build output is under `build/<profile>/`. The default RV32IMA disc contains
+seven inherited Assembly/C apps plus `sched-demo` and `sched-lab`; the Rust apps are not yet validated for
 that profile. See [building](docs/building.md) for both profiles.
 
 For the full experience, build the applications disc and start the system with it:

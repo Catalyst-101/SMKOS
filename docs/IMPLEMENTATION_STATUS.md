@@ -1,111 +1,74 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phase 2 is complete for the primary QEMU `virt` profile.
-The working tree changes for this phase are uncommitted. The primary profile
-is RV32IMA/Zicsr/Zifencei with the `ilp32` ABI, 64 MiB RAM, and one active
-hart. `PROFILE=legacy` retains RV32E/M/Zicsr with `ilp32e` and 4 MiB RAM on
-`virt`. Phase 3 is in progress; Phases 4–12 remain future work.
+Updated 2026-12-01. Phase 1 foundation, Phase 2 RV32IMA migration, and
+Phase 3 scheduler are complete on the primary single-hart QEMU `virt`
+profile. Phases 4-12 remain future work. This turn's changes are uncommitted.
 
-## Phase 1 foundation
+## Origin and profiles
 
-- Original upstream base: `b3d93caa2fc142f87e28acd1c5f2b82af8a82df9`.
-- Starting commit for this Phase 2 continuation: `bb115e0`.
-- The upstream `virt` kernel and nine automated suites passed before migration
-  (121 assertions). See the original project history for its license and
-  attribution.
-- WSL Ubuntu supplies `riscv64-unknown-elf-gcc` and QEMU. The checkout is on
-  Windows with CRLF line endings, so tests were run from a Linux-native copy.
+- Original upstream base: `b3d93caa2fc142f87e28acd1c5f2b82af8a82df9`
+  from ddrcode/riscv-os; preserve its license, notices, and attribution.
+- Primary: RV32IMA/Zicsr/Zifencei, `ilp32`, 64 MiB RAM, one active hart.
+- Legacy: RV32E/M/Zicsr, `ilp32e`, 4 MiB `virt` RAM. Its upstream behavior
+  remains available through `PROFILE=legacy`.
+- Ubuntu WSL supplies `riscv64-unknown-elf-gcc` and QEMU. A Linux-native
+  test copy avoids Windows checkout CRLF damage to the test runner.
 
-## Phase 2 implementation
+## Completed architecture
 
-- The default build and QEMU CPU use RV32IMA, Zicsr, Zifencei, and `ilp32`.
-  The linker script, QEMU RAM size, PMP NAPOT region, stack top, and platform
-  RAM constants agree on 64 MiB (`0x80000000`–`0x83ffffff`). The legacy build
-  uses separate artifacts and keeps its original memory map.
-- Assembly boot initializes `gp` and `sp`, parks secondary harts, clears BSS,
-  initializes platform devices and interrupts, captures Machine Mode CSRs,
-  then enters User Mode with `mret`. QEMU loads initialized ELF `.data`.
-  A freestanding C check validates ABI stack alignment, BSS, data, ISA bits,
-  trap vector, hart ID, interrupt enables, and counter snapshots.
-- `arch/riscv/csr.s` provides privileged CSR read and selected write/set/clear
-  routines. Both 64-bit counter readers use stable high/low/high RV32 reads.
-- The primary trap frame saves x0–x31, the interrupted stack pointer, `mepc`,
-  `mstatus`, and `mcause`. It uses a 16-byte aligned ISR stack. ECALLs advance
-  `mepc` only after handling; faults halt. Interrupts are deferred during
-  handlers, and a synchronous nested trap produces a specific panic.
-- Machine timer and UART external interrupt paths count actual events.
-  Controlled tests verified x16–x31 preservation through ECALL, timer, and
-  externally injected UART interrupts. PMP blocks direct User Mode MMIO.
-- Panic output gives reason, cause, PC, fault address, `mstatus`, `misa`, hart,
-  stack pointer, and `task=none` because there is no scheduler yet.
-- R-format reflection decoding and x0–x31 frame access are exercised by 12
-  new assertions. Existing native Assembly and C applications still load.
+Phase 2 added full-register trap frames, aligned ISR stack, CSR helpers,
+stable RV32 counter reads, checked Machine-to-User boot, QEMU PMP protection
+of MMIO, external/timer IRQ accounting, and controlled fault diagnostics.
+Kernel faults halt rather than skipping arbitrary faulting instructions.
+See [Phase 2 architecture](PHASE2_ARCHITECTURE.md).
 
-## Verification
+Phase 3 added the single-hart native scheduler with six worker slots, separate
+4 KiB stacks, full context switching, round robin/FCFS/cooperative priority/
+preemptive priority, priority aging, tick sleep, task return/exit, block/wake,
+counting events, validated public task creation, task and system statistics,
+build-time `TICK_MS`, and `sched` shell controls. `sched-demo` exercises six
+real guest workers including producer/consumer; `sched-lab` runs guest-side
+SJF/SRTF/MLFQ educational simulations. Foreground app exit cancels workers
+whose entry points are in the app load region. See
+[Phase 3 scheduler](PHASE3_SCHEDULER.md) and
+[Computer Architecture coverage](CA_CONCEPTS.md).
 
-- Primary automated QEMU suite: 11 suites, 136 assertions passed.
-- Legacy `virt`: nine suites, 121 assertions passed.
-- Legacy `sifive_u` and `sifive_e`: seven device-independent suites each
-  passed. Their full `syscall` suite is `virt`-specific: it hardcodes the
-  platform ID, 80-column screen, and presence of an RTC, so it is excluded
-  on SiFive. A direct run on `sifive_u` produced seven expected assertion
-  mismatches from those assumptions; this is not counted as a pass.
-- Manual QEMU tests: UART external interrupt context passed; illegal
-  instruction, direct User Mode UART access, and nested syscall fault each
-  produced the expected panic. The PMP fault reported `mcause=5` and
-  `mtval=0x10000000`.
-- The primary ELF was inspected as ELF32 RISC-V with entry `0x80000000` and
-  RV32I/M/A/Zicsr/Zifencei attributes. QEMU booted the shell and ran
-  `hello-asm`, `hello-c`, `date`, and `ls` from an Assembly/C application disc.
-- The optimized, stripped `make release` binary built successfully.
+## Verification on 2026-12-01
 
-See [Phase 2 architecture](PHASE2_ARCHITECTURE.md) for the exact layout and
-trap policy, and [Computer Architecture coverage](CA_CONCEPTS.md) for the
-verified concept matrix. Reproduce checks with the commands in
-[Building and Running](building.md), adding
-`TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` under WSL.
+All commands below used `TOOL=riscv64-unknown-elf`
+`CC=riscv64-unknown-elf-gcc` in the WSL native copy:
 
-## Phase 3: scheduler progress
+- `make test TEST_TIMEOUT=12`: 16 suites, 218 assertions passed.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 121 assertions passed.
+- `make test TESTS=scheduler_api TICK_MS=32 TEST_TIMEOUT=12`: 38 assertions
+  passed, including the configured tick interval, full task table, FIFO event
+  waiter, and terminated-slot reuse.
+- `make -C apps disc`: all nine native Assembly/C apps built into the disc.
+- `make release`: optimized stripped binary built.
+- `readelf -h/-A` on the debug kernel: ELF32 RISC-V, entry `0x80000000`,
+  16-byte stack alignment, RV32IMA/Zicsr/Zifencei attributes. `objdump -d`
+  showed native CSR and `mret` instructions in the boot/trap path.
+- Interactive QEMU boot with the disc: `sched-demo` printed `scheduler demo
+  PASS`; `sched-demo cancel` followed by `hello-c` loaded the next app and
+  printed its greeting; `sched-lab 2:3,0:1` reported SJF/SRTF/MLFQ results.
+  The default four-job `sched-lab` workload reported SJF averages `3/5/3`
+  and SRTF averages `2/4/0` for wait/turnaround/response, matching manual
+  calculation. A first scripted input attempt started during a kernel rebuild
+  and reached the shell incomplete; it passed after rebuilding before input.
+  `sched stats`, `sched fcfs`, and `sched rr` were also exercised in QEMU.
 
-The prior milestone added a static single-hart round-robin scheduler in
-`kernel/scheduler.c`. Timer interrupts from User Mode can now save and select
-full RV32IMA contexts on separate task stacks. The shell starts the scheduler
-with an idle task. Private ECALLs handle yield, tick sleep, and exit; existing
-idle and sleep services use the scheduler once it starts. A QEMU test ran two
-CPU-bound tasks without voluntary yields and a third task that yielded,
-slept, woke, and exited. Both busy tasks kept distinct `s2` values through
-switches. The original scheduler test passed 12 assertions. A normal QEMU
-shell run with scheduling
-enabled launched Assembly/C applications and listed the disc.
-The optimized `make release` image also built after adding the missing
-freestanding `memset` routine that GCC emits at `-Os`.
+The Phase 2 verification also included manual UART context, illegal
+instruction, PMP fault, and nested trap checks, plus RV32E SiFive
+device-independent tests. These were not rerun in this Phase 3 turn.
 
-The next increment adds FCFS, cooperative priority, and preemptive priority
-while keeping round robin as default. ECALL 93 changes policy at runtime;
-READY tasks age while waiting under preemptive priority. ECALLs 94–95 block
-and wake tasks. The policy test exposed a trap-exit bug: `stack_free` overwrote
-the selected task's `ra` with the outgoing task's value. The RV32IMA exit
-path now preserves the selected `ra`, and a task-return test passes.
+## Limits and exact next task
 
-The primary suite now has 15 suites and 180 passing assertions, including
-19 policy, eight block/wake, and five starvation-prevention assertions. The
-legacy `virt` suite still has nine suites and 121 passing assertions. QEMU
-booted the shell and ran `platform`, `hello-asm`, `hello-c`, `date`, and `ls`
-with the new scheduler. The optimized release binary built, and ELF inspection
-confirmed ELF32 RISC-V, entry `0x80000000`, 16-byte stack alignment, and
-RV32IMA/Zicsr/Zifencei attributes. Disassembly showed native CSR and ECALL
-instructions in the scheduler path.
+Tasks still share RAM and foreground app storage. Static slots and stacks are
+bounded; there is no independent process address space, heap, Supervisor
+Mode, Sv32, VirtIO graphics, or desktop. Scheduler statistics are timer
+samples; the lab simulates supplied jobs and is not cycle accurate.
 
-See [Phase 3 scheduler](PHASE3_SCHEDULER.md) for the context format, tests,
-and remaining requirements. Phase 3 is not complete: public task creation,
-wait queues, richer statistics, and native multi-task demonstrations remain.
-
-## Phase 2 limits and later phases
-
-The 64 MiB primary memory size is a build-profile choice; runtime memory
-sizing is not implemented. The shell and applications share RAM and a stack.
-There is no allocator, independent task isolation, Supervisor Mode,
-Sv32, VirtIO graphics, or native desktop. The main profile's Rust apps and GDB
-flow were not validated in the available toolchain. These are not counted as
-Phase 2 features. Continue Phase 3 with task creation through a validated
-kernel interface, wait queues, and measurable task statistics.
+The exact next task is Phase 4's protected memory and process foundation:
+define a memory ownership model, implement a bounded allocator and process
+image/stack layout, then enforce address checks before extending app loading.
+Keep both build profiles working and verify QEMU behavior after each step.

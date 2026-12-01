@@ -1,90 +1,86 @@
-# Phase 3 scheduler: policies and task lifecycle
+# Phase 3: native scheduler
 
-This is the current single-hart RV32IMA scheduler, not the full Phase 3 design.
-It runs on QEMU `virt`; the legacy profile keeps the original behavior.
+Phase 3 is complete for the main single-hart RV32IMA QEMU `virt` profile.
+The legacy RV32E profile retains its upstream scheduler behavior. All tasks
+run in User Mode and share one address space; process isolation is later work.
+The scheduler and demonstrations execute in the RISC-V guest.
 
-## Context and task layout
+## Context and task control blocks
 
-`kernel/scheduler.c` stores one 35-word interrupted frame per task: x0–x31,
-`mepc`, `mstatus`, and `mcause`. This matches the frame constructed in
-`src/irq.s`. Each created task has its own static, 16-byte-aligned 4 KiB stack.
-Slot 0 is the shell on the existing top-of-RAM stack. Slot 1 is an idle loop.
-The remaining four slots can host native User Mode entry functions. Task
-creation rejects a missing entry point, invalid priority, or a full table.
+`src/irq.s` saves x0-x31, `mepc`, `mstatus`, and `mcause` in a 35-word trap
+frame. `kernel/scheduler.c` stores that frame in a static task control block
+along with ID, name, parent ID, privilege, priority, state, entry PC, stack
+bounds, created/first-run/exit ticks, CPU ticks, wait ticks, switches, exit
+status, and wait event. Slot 0 is the shell, slot 1 is idle, and slots 2-7
+hold six worker tasks on separate, aligned 4 KiB stacks. Terminated slots
+can be reused. The task return trampoline exits the worker; the old exit
+system call also terminates a worker with its exit status. Foreground app
+exit cancels workers whose code resides in the app load region, before that
+region is reused.
 
-On a timer interrupt from User Mode, Assembly saves all registers on the ISR
-stack. The C scheduler checks the interrupted stack pointer, records the frame,
-charges one tick to the outgoing task, chooses the next READY task under the
-selected policy, and copies its frame into the ISR frame. Assembly writes the
-selected `mepc` and `mstatus`, restores the selected registers and stack
-pointer, and returns with `mret`. A timer interrupt in Machine Mode does not
-switch tasks: kernel execution has no independent schedulable context.
-Trap exit increments `sp` directly after restoring the chosen registers;
-the old `stack_free` macro would reload the outgoing task's `ra` and corrupt
-a switched-in task. The policy test exercises a task returning normally.
+Timer interrupts can switch User Mode tasks. The selected frame is restored
+by Assembly and returned through `mret`; kernel execution is not a separate
+task context. Trap exit preserves the incoming task's `ra`. Invalid entry
+addresses, priorities, names, task IDs, events, and output buffers are
+rejected before kernel memory access. The entry/name/output checks use the
+QEMU `virt` physical RAM range; RAM is not isolated between tasks yet.
 
-The 16 ms timer period is inherited from the platform code. `scheduler_ticks`
-counts User Mode scheduling ticks; per-task tick and switch counters count
-observed events. They are not cycle-accurate CPU utilization measurements.
+## Policies and synchronization
 
-## Policies and task state
+Round robin is the default. FCFS and priority are cooperative; preemptive
+priority can switch at a timer tick. READY tasks gain one effective priority
+step every 32 waiting ticks, preventing starvation in the tested workload.
+The policy is selected at runtime with `sched rr`, `sched fcfs`, `sched prio`,
+or `sched pprio`. `sched stats` shows system and task counters.
 
-The default policy is round robin. Runtime ECALL 93 selects FCFS, cooperative
-priority, or preemptive priority using the constants in `headers/scheduler.h`.
-FCFS and cooperative priority keep a running task until it yields, sleeps,
-blocks, or exits. Preemptive priority switches on a timer tick when a READY
-task has higher effective priority. READY tasks other than idle gain one
-priority level per 32 waiting ticks, so a lower-priority CPU-bound task or
-the shell can eventually run. The idle task has priority zero and yields to
-useful work, including tasks whose sleep deadline has arrived. Invalid
-policy values return error 4 without changing the active policy.
+The timer period is set at build time with `TICK_MS` (default 16, valid
+1-1000). Timer setup, sleep conversion, and reported time use the same value.
+ECALLs 90-92 yield, sleep, and exit; 93 selects policy; 94-95 block and wake;
+96 creates a named task; 97-98 return task/system information; 99-100 wait
+and signal a counting event. Events 1-8 are for tasks; event 0 is reserved
+for external input wakeup. A signal wakes one blocked waiter, or remains
+pending until a later wait. Shell input blocks so idle time can be counted.
 
-## Yield, sleep, block, wake, and exit
+System utilization is floor(100 * non-idle timer ticks / all scheduler
+timer ticks). CPU time is task ticks multiplied by `TICK_MS`. Waiting time
+counts READY ticks; response is first run minus creation; turnaround is
+termination minus creation. These are timer-sampled scheduling statistics,
+not cycle-accurate processor measurements. A worker that runs between ticks
+can report zero CPU ticks.
 
-Private User Mode ECALLs 90–92 provide immediate yield, sleep for timer ticks,
-and task exit. The existing `SYSFN_IDLE` and `SYSFN_SLEEP` services are routed
-through the scheduler when it is live, so shell input waits and existing
-program sleep calls cannot hold the CPU inside a Machine Mode `wfi`. Before
-scheduling starts, those services keep their upstream behavior. Sleeping
-tasks become READY after their deadline; exited tasks become TERMINATED and
-their slots may be reused. The idle task supplies a runnable context while
-all ordinary tasks are sleeping.
-ECALLs 94 and 95 block the current task and wake a specified BLOCKED task.
-Wake rejects invalid IDs and tasks that are not blocked. The task table uses
-READY, RUNNING, SLEEPING, BLOCKED, and TERMINATED states; entry slots can be
-reused after termination. A task returning from its entry function reaches
-the exit trampoline and becomes TERMINATED. The shell and idle task cannot
-exit through the private task-exit ECALL; idle cannot block.
+## Guest programs
 
-## Verification
+`sched-demo` creates six native workers: counter, CPU checksum, RTC clock,
+tick sleeper, and producer/consumer pair using counting events. It prints
+per-task measurements and checks its results before reporting `scheduler
+demo PASS`. `sched-demo cancel` starts a worker and returns immediately; the
+kernel cancels the worker before another foreground app can overwrite code.
 
-`tests/test_scheduler.c` creates two CPU-bound tasks that never yield and a
-third task that yields, sleeps, wakes, and exits. QEMU reported 12 passing
-assertions: both busy tasks advanced, both were charged ticks, the scheduler
-switched contexts, their stacks differed, the sleeper woke after at least two
-ticks, and the exiting task reached TERMINATED. The workers hold different
-`s2` values across switches and report a register fault if either changes.
-`tests/test_scheduler_policy.c` passed 19 assertions for FCFS, cooperative
-priority, preemptive priority, task return, idle wakeup, and invalid policy
-selection. `tests/test_scheduler_block.c` passed eight assertions for block,
-wake, return, and invalid wake requests. `tests/test_scheduler_aging.c` passed
-five assertions while a higher-priority CPU-bound task ran without yielding.
-The main 15-suite regression run passed 180 assertions, and the legacy nine
-suite regression passed 121. A QEMU shell run with the
-application disc accepted `platform`, `hello-asm`, `hello-c`, `date`, and `ls`.
-ELF inspection confirmed ELF32 RISC-V, entry `0x80000000`, 16-byte stack
-alignment, and the RV32IMA/Zicsr/Zifencei attributes. Disassembly showed
-native `ecall`, CSR, and `mret` instructions.
-The optimized release link also passed after adding a freestanding RISC-V
-`memset` routine used by GCC at `-Os`.
+`sched-lab` simulates SJF, SRTF, and MLFQ on explicit arrival and burst
+inputs in the guest. Use `sched-lab` for its four-job example, or e.g.
+`sched-lab 2:3,0:1` for two jobs. Its bounded workload accepts up to six
+jobs, each `arrival:burst` in ticks (arrival 0-20, burst 1-20). MLFQ has
+1/2/4-tick quanta and a 16-tick boost. The lab's scheduling results are
+educational simulations; they do not predict real application bursts.
 
-## Remaining Phase 3 work
+## Verification on 2026-12-01
 
-The current task table has no public creation syscall or shell task commands.
-The event block/wake interface has no wait queue or producer-consumer example.
-Scheduler statistics beyond ticks and switches, configurable time quantum,
-and the educational SJF/SRTF/MLFQ simulator remain to be implemented. The
-shell and applications still share one address space; PMP
-currently protects MMIO from User Mode, not tasks from one another. There is
-no producer-consumer demonstration or full task lifecycle integration with
-the existing program loader yet. These gaps prevent calling Phase 3 complete.
+Under Ubuntu WSL with `TOOL=riscv64-unknown-elf` and
+`CC=riscv64-unknown-elf-gcc`:
+
+- `make test TEST_TIMEOUT=12`: 16 suites, 218 assertions passed.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 121 assertions passed.
+- `make test TESTS=scheduler_api TICK_MS=32 TEST_TIMEOUT=12`: 38 assertions passed.
+- `make -C apps disc`: built the nine native Assembly/C apps including
+  `sched-demo` and `sched-lab`.
+- `make release`: optimized and stripped binary built.
+- QEMU shell with the disc ran `sched-demo` (PASS), `sched-demo cancel`,
+  `hello-c` (loaded and printed its greeting), and `sched-lab 2:3,0:1`
+  (all three policies reported utilization 80%). Earlier in the same phase,
+  QEMU also exercised `sched stats`, `sched fcfs`, and `sched rr`.
+  A separate default workload run produced the expected SJF `3/5/3` and
+  SRTF `2/4/0` average wait/turnaround/response values.
+
+The original ddrcode/riscv-os Assembly and services remain attributed in
+`LICENSE` and repository history. The Phase 3 scheduler, public task API,
+statistics, demonstrations, and lab are SMKOS additions.

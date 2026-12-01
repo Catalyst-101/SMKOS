@@ -267,6 +267,14 @@ fn cmd_platform
     ret
 endfn
 
+fn cmd_sched
+    stack_alloc
+    call scheduler_shell_cmd
+    mv a5, a0
+    stack_free
+    ret
+endfn
+
 
 fn cmd_screenmode
     stack_alloc
@@ -313,6 +321,7 @@ commands: .string "cls"
           .string "print"
           .string "platform"
           .string "screenmode"
+          .string "sched"
 
 err_unknown: .string "Unknown error"
 err_not_found: .string "Command not found"
@@ -335,4 +344,5 @@ shell_cmd_vector:
         .word cmd_print
         .word cmd_platform
         .word cmd_screenmode
+        .word cmd_sched
         .word 0
