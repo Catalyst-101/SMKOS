@@ -1,7 +1,7 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phases 1-6 are complete for their documented scope on
-the primary single-hart QEMU `virt` profile. Phases 7-12 remain future work.
+Updated 2026-12-01. Phases 1-7 are complete for their documented scope on
+the primary single-hart QEMU `virt` profile. Phases 8-12 remain future work.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -56,6 +56,41 @@ The original TAR foreground loader and inherited shell commands remain
 available. `ipc-demo` exchanges real messages between two guest tasks;
 `spawn-a.elf` and `spawn-b.elf` run as independent concurrent tasks. See
 [Phase 6 system](PHASE6_SYSTEM.md) and [API](api.md).
+
+Phase 7 adds a native VirtIO GPU 2D control queue, 640x480 B8G8R8X8 guest
+framebuffers, a software renderer and original embedded bitmap font, and
+VirtIO keyboard/tablet input queues. The serial shell remains available with
+or without those devices; `gui` presents the graphics demo and `gui watch`
+shows input while moving a software cursor. See [Phase 7 graphics](PHASE7_GRAPHICS.md).
+
+## Phase 7 verification on 2026-12-01
+
+All work remains uncommitted. Commands below used the WSL native test copy,
+`TOOL=riscv64-unknown-elf`, and `CC=riscv64-unknown-elf-gcc`.
+
+- `make test TEST_TIMEOUT=12`: 20 primary-profile suites, 345 assertions passed.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
+- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`:
+  13 assertions passed, including GPU queue completion, format, renderer,
+  cursor, and zero reported GPU errors.
+- `make TEST_NAME=phase7_input build/rv32ima/test_phase7_input.elf`, then
+  `python3 tests/phase7_qmp.py`: QEMU screenshot was 640x480 with sampled
+  guest text, line, title bar, and background RGB pixels matching the
+  renderer; 11 guest assertions passed for key press/release, ASCII text,
+  Shift, tablet X movement, button, and wheel input.
+- With `GRAPHICS_DEVICES=1` and a disposable 1 MiB `BLOCK_IMAGE`,
+  `TESTS=phase5_block`, `TESTS=phase6_fs`, then `TESTS=phase6_persist`
+  passed 13, 26, and 12 assertions respectively. The block test now checks
+  counter deltas because the Phase 6 mount legitimately reads the disk at boot.
+- `make run-gui OUTPUT_DEV=2 DRIVE=apps/disc.tar` launched the WSLg GTK
+  display; entering `gui` printed `640x480 B8G8R8X8; pixels presented`,
+  then `shutdown` exited QEMU with status 0. `make run-cli` booted the same
+  kernel without GPU devices; `gui` reported no VirtIO GPU and the serial
+  shell stayed active through `shutdown`. `make run` with graphics devices
+  attached also worked under `-nographic`.
+- `readelf -h -A` and `objdump -d` on the final kernel confirmed ELF32
+  RV32IMA/Zicsr/Zifencei, 16-byte stack alignment, native ECALL, `mret`,
+  `fence.i`, and RV32A instructions.
 
 ## Phase 6 verification on 2026-12-01
 
@@ -142,8 +177,8 @@ device-independent tests. These were not rerun in this Phase 3 turn.
 Tasks still share the kernel image, task table, app region, and unused RAM.
 PMP protects the private heap and other live task stacks, but full kernel or
 process isolation is not established. The heap, page pool, task slots, and
-stacks are bounded. There is no Supervisor Mode, Sv32, VirtIO graphics, or
-desktop. Scheduler statistics are timer samples; the lab is not cycle
+stacks are bounded. There is no Supervisor Mode, Sv32, or desktop.
+Scheduler statistics are timer samples; the lab is not cycle
 accurate.
 
 Phase 6 limits: the flat writable filesystem stores 16 files of at most
@@ -151,8 +186,12 @@ Phase 6 limits: the flat writable filesystem stores 16 files of at most
 four descriptors and a four-message queue. ELF spawning supports two fixed
 load slots and validated ELF32 executables, without relocation or full
 process address-space isolation. `disasm` reports instruction fields, not
-complete mnemonics; `gui` awaits a guest graphics device in Phase 7.
+complete mnemonics. Phase 7 graphics is a fixed 640x480 software-rendered
+demo, not yet a desktop/window manager. No GPU hotplug, resize handling, or
+Unicode glyphs in the graphics font are implemented; the serial terminal
+retains its existing text behavior. A single GPU scanout and two input
+devices are supported on the primary QEMU profile.
 Architectural counters reported under QEMU are not physical CPU timing.
 
-The exact next task is Phase 7: add guest-driven VirtIO graphics and a GUI
-that shares this kernel with the serial shell, while preserving both profiles.
+The exact next task is Phase 8: build the native desktop/window manager on
+top of the verified guest GPU, input queues, filesystem, and task services.

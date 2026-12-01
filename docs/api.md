@@ -17,6 +17,27 @@ The constants used below (`SYSFN_*`, `ERR_*`, `CFG_*`, `DEV_*`) are defined in
 The test in [`tests/test_syscall.c`](../tests/test_syscall.c) exercises the interface
 described here (`make run TEST_NAME=syscall`).
 
+## Phase 7 display and input services (main RV32IMA profile)
+
+`headers/phase7.h` defines the following private User Mode ECALLs. They use
+the same `a5` service/error and `a0`-`a2` argument convention as Phase 6.
+The kernel validates output pointers before writing into User Mode RAM.
+
+| `a5` | Service | Input | Result |
+|---|---|---|---|
+| 131 | display information | `a0=P7DisplayInfo*` | availability, 640x480, stride, B8G8R8X8, queue counters and input presence |
+| 132 | draw/present demo | none | presents native guest pixels; error 6 if GPU absent |
+| 133 | pop input | `a0=P7InputEvent*` | next event; error 6 if empty |
+| 134 | cursor/present | `a0=x`, `a1=y` | redraws clipped demo with software cursor |
+| 135 | framebuffer checksum | none | sampled back-buffer hash in `a0` |
+
+Input event `kind` is 1 raw key, 2 relative XY, 3 button, 4 absolute XY,
+5 wheel, 6 ASCII text, or 7 modifier mask. Raw key and button `code` values
+are VirtIO input's Linux evdev codes. A key event's `value` is 1 for press
+and 0 for release. Modifier bits are Shift=1, Ctrl=2, Alt=4, Caps=8.
+Text conversion currently uses a US keyboard layout. See
+[Phase 7 graphics](PHASE7_GRAPHICS.md) for the hardware path and limits.
+
 ## Phase 6 private services (main RV32IMA profile)
 
 These are native User Mode ECALLs, separate from inherited `SYSFN_*` calls.

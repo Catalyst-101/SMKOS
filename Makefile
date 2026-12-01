@@ -19,7 +19,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -125,7 +125,7 @@ TEST_OBJ_FILES += $(OBJDIR)/test_$(TEST_NAME).o
 
 #----------------------------------------
 
-.PHONY: compile build compile-tests build-test build-tests build-all run test clean gdb debug
+.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug
 
 default: $(BUILD)/$(MACHINE).bin
 
@@ -159,6 +159,24 @@ $(BUILD)/%.bin: $(LINKER_SCRIPT) $(OBJ_FILES)
 run: $(BUILD)/$(ELF_NAME)
 	@echo "Ctrl-Q C for QEMU console, then quit to exit"
 	$(QEMU) -kernel $<
+
+# Both targets boot the same guest kernel. GTK only displays guest pixels.
+ifdef DRIVE
+GUI_PFLASH := -drive file=$(DRIVE),format=raw,if=pflash,unit=1
+endif
+ifdef BLOCK_IMAGE
+GUI_BLOCK := -drive file=$(BLOCK_IMAGE),format=raw,if=none,id=smkosblk -device virtio-blk-device,drive=smkosblk
+endif
+run-cli:
+	$(MAKE) run OUTPUT_DEV=2
+
+run-gui: $(BUILD)/$(MACHINE).elf
+	qemu-system-riscv32 -machine virt -bios none -cpu rv32,pmp=true,$(QEMU_EXTENSIONS) \
+	  -m 64 -smp 1 -serial mon:stdio -display gtk \
+	  -global virtio-mmio.force-legacy=false \
+	  -device virtio-gpu-device -device virtio-keyboard-device \
+	  -device virtio-tablet-device $(GUI_PFLASH) $(GUI_BLOCK) \
+	  -kernel $<
 
 debug: $(BUILD)/$(ELF_NAME)
 	@echo "Ctrl-Q C for QEMU console, then quit to exit"

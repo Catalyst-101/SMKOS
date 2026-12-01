@@ -28,9 +28,12 @@ int main(void)
     check("LR/SC compare success", atomic_compare_exchange(&value, 10, 25), 10);
     check("LR/SC changed", value, 25);
     HardwareStats stats;
+    u32 tick_before = timer_tick_count;
     check("stats ECALL", service(106, 0, &stats), 0);
+    u32 tick_after = timer_tick_count;
     check("tick resolution", stats.tick_ms, SCHED_TICK_MS);
-    check("tick source", stats.ticks, timer_tick_count);
+    /* A timer IRQ may run between the ECALL and a later user-mode read. */
+    check("tick source", stats.ticks >= tick_before && stats.ticks <= tick_after, 1);
     check("uptime conversion", stats.uptime_ms, stats.ticks * SCHED_TICK_MS);
     check("no block without configured image", stats.block_present, 0);
     check("reject MMIO output", service(106, 0, (void *)0x10000000U), 4);
