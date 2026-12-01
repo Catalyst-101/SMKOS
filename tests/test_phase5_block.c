@@ -22,6 +22,8 @@ int main(void)
     check("stats", service(106, 0, &stats), 0);
     check("device present", stats.block_present, 1);
     check("capacity 1 MiB", stats.block_sectors_low, 2048);
+    /* A filesystem mount may already have read the superblock at boot. */
+    u32 reads_before = stats.block_reads, writes_before = stats.block_writes;
     check("reject sector 2048", service(107, 2048, sector), 1);
     check("reject MMIO buffer", service(107, 0, (void *)0x10000000U), 4);
     for (u32 i = 0; i < VIRTIO_SECTOR_BYTES / 4; ++i)
@@ -34,8 +36,8 @@ int main(void)
         if (sector[i] != (0x534d4b00U ^ i)) equal = 0;
     check("full sector match", equal, 1);
     check("final stats", service(106, 0, &stats), 0);
-    check("one read", stats.block_reads, 1);
-    check("one write", stats.block_writes, 1);
+    check("one read", stats.block_reads - reads_before, 1);
+    check("one write", stats.block_writes - writes_before, 1);
     check("interrupt acknowledged", stats.block_irqs >= 2, 1);
     check("no block error", stats.block_errors, 0);
     print_summary();

@@ -1,6 +1,6 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 6.
+Status and evidence below are limited to behavior verified through Phase 7.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -53,5 +53,8 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Physical page ownership | Phase 4 implementation | 512-page owner table, contiguous allocation, 16 reserved graphics pages, worker stack cleanup | Real guest physical pages; no page tables |
 | Memory inspection | Phase 4 implementation | Native `mem` shell command; bounded map, dump, block and stack reports | Real guest inspection, protected addresses rejected |
 | Virtual memory and full process isolation | Not implemented | Requires later privileged/user separation and Sv32 process model | No claim of full isolation |
-| VirtIO graphics and desktop | Not implemented | Planned for later phases; Phase 5 provides VirtIO block only | None |
+| VirtIO GPU 2D scanout | Phase 7 implementation | Guest control queue, fenced completions, 640x480 QMP screenshot pixel checks | Real guest-driven QEMU pixels; fixed resolution |
+| Pixel rendering and bitmap font | Phase 7 implementation | Back/front buffers, dirty transfer, clipped primitives, ASCII glyph sample in screenshot | Native RV32 software renderer |
+| VirtIO input | Phase 7 implementation | Guest event queues, QMP key/Shift/text/tablet/button/wheel injection with 11 guest assertions | Real QEMU input interrupts and guest event processing |
+| Desktop/window manager | Not implemented | Planned for Phase 8 on the Phase 7 GPU/input foundation | No desktop claim |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

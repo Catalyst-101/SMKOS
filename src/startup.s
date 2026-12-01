@@ -48,6 +48,7 @@ _start:
     call memory_init
     call phase5_init                    # probe and configure QEMU virt devices
     call phase6_init                    # protected syscall, IPC, and VFS state
+    call phase7_init                    # optional guest VirtIO GPU and input
 .endif
     call csr_capture_boot              # privileged snapshot before entering U-mode
 

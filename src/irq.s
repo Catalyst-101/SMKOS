@@ -434,6 +434,16 @@ fn handle_exception_vector
     csrw mepc, t0
     j 3f
 10:
+    li t1, 131
+    blt t0, t1, 12f
+    li t1, 135
+    bgt t0, t1, 12f
+    addi a0, sp, 12
+    call phase7_ecall
+    lw t0, 140(sp)
+    csrw mepc, t0
+    j 3f
+12:
     li t1, 110
     blt t0, t1, 11f
     li t1, 130

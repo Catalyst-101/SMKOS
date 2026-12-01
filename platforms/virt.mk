@@ -13,3 +13,7 @@ endif
 ifdef BLOCK_IMAGE
     QEMU_MACHINE_CONFIG += -global virtio-mmio.force-legacy=false -drive file=$(BLOCK_IMAGE),format=raw,if=none,id=smkosblk -device virtio-blk-device,drive=smkosblk
 endif
+
+ifdef GRAPHICS_DEVICES
+    QEMU_MACHINE_CONFIG += -global virtio-mmio.force-legacy=false -device virtio-gpu-device -device virtio-keyboard-device -device virtio-tablet-device
+endif

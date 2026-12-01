@@ -3,6 +3,7 @@
 #include "scheduler.h"
 #include "memory.h"
 #include "phase5.h"
+#include "phase7.h"
 #include "io.h"
 #include "screen.h"
 #include "time.h"
@@ -269,7 +270,7 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         println("      heapinfo stackinfo interrupts devices diskinfo syscalls");
         println("      ls cat touch write rm cp mv df pwd cd sleep format reboot shutdown spawn");
         println("      kill priority regs csr pmp memdump decode disasm benchmark");
-        println("      theme settings run archlab (gui and mkdir await later phases)");
+        println("      theme settings run archlab gui [watch] (mkdir awaits later phases)");
         println("      sched mem hw scheduler uart virtio timer top");
         println("Type an app name from the TAR archive to run it."); return 0;
     }
@@ -471,7 +472,45 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
     }
     if (id == 59U) return run_named(arg);
     if (id == 60U) return shell_run_named("sched-lab", arg);
-    if (id == 61U || id == 62U) return 3;
+    if (id == 61U) {
+        P7DisplayInfo display;
+        u32 error = p6_call(P7_INFO, (u32)&display, 0, 0, 0);
+        if (error) return error;
+        if (!display.available) {
+            println("No VirtIO GPU; serial shell remains active."); return 6;
+        }
+        error = p6_call(P7_DRAW_DEMO, 0, 0, 0, 0);
+        if (error) return error;
+        prints("VirtIO GPU: "); printnum(display.width); printc('x');
+        printnum(display.height); println(" B8G8R8X8; pixels presented.");
+        if (!arg || !same(arg, "watch")) return 0;
+        println("Focus the QEMU display, move the mouse or type. Esc exits.");
+        u32 x = display.width / 2U, y = display.height / 2U;
+        for (u32 tick = 0; tick < 2000U; ++tick) {
+            P7InputEvent event;
+            if (!p6_call(P7_INPUT, (u32)&event, 0, 0, 0)) {
+                prints("input kind="); printnum(event.kind);
+                prints(" code="); printnum(event.code);
+                prints(" value="); printnum(event.value); printc('\n');
+                if (event.kind == 1U && event.code == 1U && event.value) break;
+                if (event.kind == 4U) {
+                    if (event.code == 0U) x = event.value * (display.width - 1U) / 32767U;
+                    if (event.code == 1U) y = event.value * (display.height - 1U) / 32767U;
+                } else if (event.kind == 2U) {
+                    i32 next = (i32)(event.code == 0U ? x : y) + (i32)event.value;
+                    u32 bound = event.code == 0U ? display.width : display.height;
+                    if (next < 0) next = 0;
+                    if ((u32)next >= bound) next = (i32)bound - 1;
+                    if (event.code == 0U) x = (u32)next;
+                    if (event.code == 1U) y = (u32)next;
+                }
+                if (event.kind == 2U || event.kind == 4U)
+                    p6_call(P7_CURSOR, x, y, 0, 0);
+            } else p6_call(91, 1, 0, 0, 0);
+        }
+        return 0;
+    }
+    if (id == 62U) return 3;
     return 3;
 }
 #else

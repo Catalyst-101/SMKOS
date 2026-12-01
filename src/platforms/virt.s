@@ -81,14 +81,14 @@ endfn
 .align 4
 external_irq_vector:
     .word    0                         # IRQ  0
-    .word    virtio_block_irq          # IRQ  1: VirtIO MMIO slot 0
-    .word    virtio_block_irq          # IRQ  2: VirtIO MMIO slot 1
-    .word    virtio_block_irq          # IRQ  3: VirtIO MMIO slot 2
-    .word    virtio_block_irq          # IRQ  4: VirtIO MMIO slot 3
-    .word    virtio_block_irq          # IRQ  5: VirtIO MMIO slot 4
-    .word    virtio_block_irq          # IRQ  6: VirtIO MMIO slot 5
-    .word    virtio_block_irq          # IRQ  7: VirtIO MMIO slot 6
-    .word    virtio_block_irq          # IRQ  8: VirtIO MMIO slot 7
+    .word    virtio_mmio_irq           # IRQ  1: VirtIO MMIO slot 0
+    .word    virtio_mmio_irq           # IRQ  2: VirtIO MMIO slot 1
+    .word    virtio_mmio_irq           # IRQ  3: VirtIO MMIO slot 2
+    .word    virtio_mmio_irq           # IRQ  4: VirtIO MMIO slot 3
+    .word    virtio_mmio_irq           # IRQ  5: VirtIO MMIO slot 4
+    .word    virtio_mmio_irq           # IRQ  6: VirtIO MMIO slot 5
+    .word    virtio_mmio_irq           # IRQ  7: VirtIO MMIO slot 6
+    .word    virtio_mmio_irq           # IRQ  8: VirtIO MMIO slot 7
     .word    0 /* balloon device */    # IRQ  9
     .word    _virt_uart_0_irq_handler  # IRQ 10 (UART 0)
     .word    0 /* ? */                 # IRQ 11
