@@ -2,7 +2,7 @@
 
 Phase 3 is complete for the main single-hart RV32IMA QEMU `virt` profile.
 The legacy RV32E profile retains its upstream scheduler behavior. All tasks
-run in User Mode and share one address space; process isolation is later work.
+run in User Mode and share one address space; full process isolation is later work.
 The scheduler and demonstrations execute in the RISC-V guest.
 
 ## Context and task control blocks
@@ -23,7 +23,8 @@ by Assembly and returned through `mret`; kernel execution is not a separate
 task context. Trap exit preserves the incoming task's `ra`. Invalid entry
 addresses, priorities, names, task IDs, events, and output buffers are
 rejected before kernel memory access. The entry/name/output checks use the
-QEMU `virt` physical RAM range; RAM is not isolated between tasks yet.
+QEMU `virt` physical RAM range. Phase 4 later added owned page stacks and
+PMP checks for other live task stacks; the kernel/app image remains shared.
 
 ## Policies and synchronization
 

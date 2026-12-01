@@ -1,6 +1,6 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 3.
+Status and evidence below are limited to behavior verified through Phase 4.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -22,14 +22,14 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | `mepc`, `mcause`, `mtval`, `mscratch` | Extended upstream | `src/irq.s`, `src/system.s`; fault, PMP, and nested-trap panic output | Real trap state |
 | `mcycle`, `minstret` on RV32 | Original implementation | High/low/high readers in `arch/riscv/csr.s`; nonzero boot snapshots | Real architectural counters; not cycle-accurate timing |
 | ELF sections, entry, linker symbols | Original extension | `platforms/virt-rv32ima.ld`, `src/startup.s`; `readelf`, BSS and initialized-data boot checks | Real binary layout |
-| Physical memory map | Original extension | 64 MiB QEMU `virt` profile, linker stack top `0x84000000` | Real QEMU memory map |
-| PMP and MMIO isolation | Extended upstream | NAPOT setup in `src/system.s`; `TEST_NAME=pmp` UART read faults | Real hardware protection, shared RAM remains accessible |
+| Physical memory map | Phase 4 extension | Linker section and pool symbols, `mem map`, `tests/test_memory.c`; 64 MiB QEMU `virt` RAM | Real QEMU memory map |
+| PMP and MMIO isolation | Extended upstream through Phase 4 | NAPOT entries in `src/system.s` and `arch/riscv/pmp.s`; controlled private-heap and other-task-stack load faults | Real hardware protection, shared kernel/app RAM remains accessible |
 | ECALL and syscall ABI | Existing upstream, preserved | `src/irq.s` `handle_syscall`, `src/system.s` `sys_call`, `tests/test_syscall.c` | Real privilege transition |
 | Timer interrupt and register preservation | Original extension | `timer_tick_count`, `tests/test_context.s` waits for tick and checks x16–x31 | Real QEMU interrupt |
 | PLIC/UART external interrupt | Extended upstream | `src/irq.s` `handle_ext_irq`, UART driver, injected-input `test_ext_context.s` | Real QEMU interrupt |
 | Nested trap policy | Original implementation | `mscratch` sentinel in `src/irq.s`; `TEST_NAME=nested` | Real controlled fault |
 | Timer-driven preemptive scheduling | Phase 3 milestone | `kernel/scheduler.c`, `src/irq.s`, `tests/test_scheduler.c`; two CPU-bound tasks progressed without yielding | Real QEMU context switching |
-| Independent task stacks | Phase 3 milestone | Static 4 KiB stacks and distinct addresses verified in `test_scheduler` | Real guest memory layout; no process isolation |
+| Independent task stacks | Phase 4 extension | Owned 4 KiB page allocation/release in scheduler; `test_memory` and `test_scheduler` | Real guest memory layout, scoped PMP stack protection |
 | Tick sleep and task exit | Phase 3 milestone | Scheduler ECALLs, wake and TERMINATED assertions | Real task state transitions |
 | FCFS and priority scheduling | Phase 3 milestone | Runtime policy ECALL, `tests/test_scheduler_policy.c`; cooperative and preemptive behavior | Real guest dispatch decisions |
 | Priority aging | Phase 3 milestone | Waiting-tick bonus, `tests/test_scheduler_aging.c` | Real starvation prevention; 32-tick aging step |
@@ -39,6 +39,9 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | CPU, response, wait, turnaround statistics | Phase 3 implementation | Timer-sampled counters, `sched stats`, `scheduler_api` assertions | Real scheduling observations, not cycle-accurate |
 | Configurable timer interval | Phase 3 implementation | `TICK_MS=32` API test reported 32 ms | Build-time QEMU timer choice |
 | SJF/SRTF/MLFQ simulator | Phase 3 implementation | Native `sched-lab` app; custom two-job QEMU workload returned 80% utilization | Educational guest simulation, not kernel dispatch |
-| Dynamic allocation and virtual memory | Not implemented | Planned for Phases 4 and 10 | None |
+| Kernel dynamic allocation | Phase 4 implementation | `kernel/memory.c`, `test_memory`; split, reuse, coalesce, aligned/calloc, invalid frees, canary, statistics | Real guest allocator in PMP-protected RAM |
+| Physical page ownership | Phase 4 implementation | 512-page owner table, contiguous allocation, 16 reserved graphics pages, worker stack cleanup | Real guest physical pages; no page tables |
+| Memory inspection | Phase 4 implementation | Native `mem` shell command; bounded map, dump, block and stack reports | Real guest inspection, protected addresses rejected |
+| Virtual memory and full process isolation | Not implemented | Requires later privileged/user separation and Sv32 process model | No claim of full isolation |
 | VirtIO graphics and desktop | Not implemented | Planned for Phases 5, 7, and 8 | None |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

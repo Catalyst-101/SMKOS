@@ -19,7 +19,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -135,10 +135,10 @@ $(BUILD):
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
-$(OBJDIR)/%.o: %.s | $(OBJDIR)
+$(OBJDIR)/%.o: %.s $(wildcard headers/*.s headers/platforms/*.s) | $(OBJDIR)
 	$(AS) $(ASFLAGS) -o $@ $<
 
-$(OBJDIR)/%.o: %.c | $(OBJDIR)
+$(OBJDIR)/%.o: %.c $(wildcard headers/*.h headers/platforms/*.h) | $(OBJDIR)
 	$(CC) $(CFLAGS) -o $@ -c $<
 
 compile: $(OBJ_FILES)

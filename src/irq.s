@@ -401,6 +401,16 @@ fn handle_exception_vector
     li t0, 8                           # private U-mode scheduling ECALLs
     bne s1, t0, 5f
     lw t0, 72(sp)                      # saved a5 service ID
+    li t1, 101                         # private memory inspection/check ECALLs
+    blt t0, t1, 9f
+    li t1, 105
+    bgt t0, t1, 9f
+    addi a0, sp, 12
+    call memory_ecall
+    lw t0, 140(sp)
+    csrw mepc, t0
+    j 3f
+9:
     li t1, 1                           # legacy sleep and idle services
     beq t0, t1, 6f
     li t1, 2
@@ -645,8 +655,11 @@ endfn
 .section .bss
 
 .align 4
+.global isr_stack
+.global isr_stack_end
 timer_tick_count: .word 0
 external_irq_count: .word 0
+.align 4
 isr_stack:
 .skip ISR_STACK_SIZE
 .align 4

@@ -1,8 +1,8 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phase 1 foundation, Phase 2 RV32IMA migration, and
-Phase 3 scheduler are complete on the primary single-hart QEMU `virt`
-profile. Phases 4-12 remain future work. This turn's changes are uncommitted.
+Updated 2026-12-01. Phases 1-4 are complete for their documented scope on
+the primary single-hart QEMU `virt` profile. Phases 5-12 remain future work.
+This turn's changes are uncommitted.
 
 ## Origin and profiles
 
@@ -33,21 +33,29 @@ whose entry points are in the app load region. See
 [Phase 3 scheduler](PHASE3_SCHEDULER.md) and
 [Computer Architecture coverage](CA_CONCEPTS.md).
 
+Phase 4 added a linker-defined physical map, a 128 KiB reusable protected
+kernel heap, a 512-page physical allocator with 16 pages reserved for future
+graphics, scrubbed owned task stack pages, stack guard and sampled usage,
+PMP permissions selected with each task, and bounded `mem` shell inspection.
+The kernel heap and other live task stacks fault on direct User Mode reads.
+See [Phase 4 memory and protection](PHASE4_MEMORY.md) for allocator rules,
+memory accounting, PMP layout, and remaining isolation limits.
+
 ## Verification on 2026-12-01
 
 All commands below used `TOOL=riscv64-unknown-elf`
 `CC=riscv64-unknown-elf-gcc` in the WSL native copy:
 
-- `make test TEST_TIMEOUT=12`: 16 suites, 218 assertions passed.
+- `make test TEST_TIMEOUT=12`: 17 suites, 266 assertions passed.
 - `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 121 assertions passed.
-- `make test TESTS=scheduler_api TICK_MS=32 TEST_TIMEOUT=12`: 38 assertions
-  passed, including the configured tick interval, full task table, FIFO event
-  waiter, and terminated-slot reuse.
+- `make test TESTS="memory scheduler_api" TICK_MS=32 TEST_TIMEOUT=12`:
+  48 memory and 38 scheduler API assertions passed.
 - `make -C apps disc`: all nine native Assembly/C apps built into the disc.
 - `make release`: optimized stripped binary built.
 - `readelf -h/-A` on the debug kernel: ELF32 RISC-V, entry `0x80000000`,
   16-byte stack alignment, RV32IMA/Zicsr/Zifencei attributes. `objdump -d`
-  showed native CSR and `mret` instructions in the boot/trap path.
+  showed native PMP CSR and `mret` instructions. `.kernel_private` was
+  `NOBITS` at `0x80200000`.
 - Interactive QEMU boot with the disc: `sched-demo` printed `scheduler demo
   PASS`; `sched-demo cancel` followed by `hello-c` loaded the next app and
   printed its greeting; `sched-lab 2:3,0:1` reported SJF/SRTF/MLFQ results.
@@ -56,6 +64,13 @@ All commands below used `TOOL=riscv64-unknown-elf`
   calculation. A first scripted input attempt started during a kernel rebuild
   and reached the shell incomplete; it passed after rebuilding before input.
   `sched stats`, `sched fcfs`, and `sched rr` were also exercised in QEMU.
+- Phase 4 QEMU shell run: `mem map`, `mem stats`, `mem blocks`, `mem stack`,
+  `mem endian`, denied private dump, `mem test` with zero failures,
+  `sched-demo` PASS, canceled child stack cleanup, then `hello-c` greeting.
+- Controlled `pmp_private`, `pmp_task`, and `pmp_shell` runs produced
+  load-access faults (`mcause=5`) at `0x80200000`, `0x80811000`, and
+  `0x83fff000` respectively. These intentionally panic and were stopped
+  with a QEMU timeout.
 
 The Phase 2 verification also included manual UART context, illegal
 instruction, PMP fault, and nested trap checks, plus RV32E SiFive
@@ -63,12 +78,14 @@ device-independent tests. These were not rerun in this Phase 3 turn.
 
 ## Limits and exact next task
 
-Tasks still share RAM and foreground app storage. Static slots and stacks are
-bounded; there is no independent process address space, heap, Supervisor
-Mode, Sv32, VirtIO graphics, or desktop. Scheduler statistics are timer
-samples; the lab simulates supplied jobs and is not cycle accurate.
+Tasks still share the kernel image, task table, app region, and unused RAM.
+PMP protects the private heap and other live task stacks, but full kernel or
+process isolation is not established. The heap, page pool, task slots, and
+stacks are bounded. There is no Supervisor Mode, Sv32, VirtIO graphics, or
+desktop. Scheduler statistics are timer samples; the lab is not cycle
+accurate.
 
-The exact next task is Phase 4's protected memory and process foundation:
-define a memory ownership model, implement a bounded allocator and process
-image/stack layout, then enforce address checks before extending app loading.
-Keep both build profiles working and verify QEMU behavior after each step.
+The exact next task is Phase 5's native hardware/device expansion, starting
+with the required driver and synchronization prerequisites in the original
+phase specification. Keep the main and legacy profiles working and verify
+QEMU behavior after each increment.

@@ -2,6 +2,7 @@
 #include "scheduler.h"
 #include "platforms/virt_memory.h"
 #include "io.h"
+#include "memory.h"
 
 #ifndef SCHED_TICK_MS
 #define SCHED_TICK_MS 16U
@@ -55,12 +56,12 @@ typedef struct {
     u32 exit_status;
     u32 wait_event;
     u32 entry_pc;
+    u32 minimum_sp;
+    u32 stack_released;
     char name[16];
 } Task;
 
 static Task tasks[TASK_COUNT];
-static u32 stacks[TASK_COUNT - 1U][TASK_STACK_BYTES / 4U]
-    __attribute__((aligned(16)));
 static volatile u32 current_task;
 static volatile u32 scheduler_live;
 static volatile u32 scheduler_ticks;
@@ -70,9 +71,12 @@ static volatile u32 scheduler_busy_ticks;
 static volatile u32 scheduler_idle_ticks;
 static u32 ready_order;
 static u32 event_counts[9]; /* 0=external IRQ; 1..8=task semaphores */
+extern char __kernel_private_start[], __kernel_private_end[];
 
 extern void scheduler_task_return(void);
 extern void panic(const char *reason, const void *frame);
+extern void pmp_set_stacks(const u32 *addresses, u32 cfg0, u32 cfg1,
+                           u32 cfg2);
 static int scheduler_create_internal(void (*entry)(void), u32 priority,
                                      const char *name, u32 gp, u32 tp);
 static void scheduler_idle(void) { for (;;) __asm__ volatile("" ::: "memory"); }
@@ -83,10 +87,52 @@ static void copy_frame(u32 *to, const u32 *from)
         to[i] = from[i];
 }
 
+/* PMP has 16 entries on the tested QEMU CPU. Deny every other live 4 KiB
+   task stack before mret; entry 9 remains the catch-all RAM permission. */
+static void pmp_select_task(u32 selected)
+{
+    u32 addresses[TASK_COUNT];
+    u32 cfg0 = 0x18U, cfg1 = 0U, cfg2 = 0x1f00U;
+    for (u32 i = 0; i < TASK_COUNT; ++i) {
+        addresses[i] = 0;
+        if (i == selected || tasks[i].state == 0U ||
+            tasks[i].state == TERMINATED) continue;
+        addresses[i] = (tasks[i].stack_low >> 2) |
+                       ((TASK_STACK_BYTES >> 3) - 1U);
+        u32 entry = i + 1U;
+        if (entry < 4U) cfg0 |= 0x18U << (entry * 8U);
+        else if (entry < 8U) cfg1 |= 0x18U << ((entry - 4U) * 8U);
+        else cfg2 |= 0x18U;
+    }
+    pmp_set_stacks(addresses, cfg0, cfg1, cfg2);
+}
+
 static u32 user_ram_range(u32 address, u32 bytes)
 {
     return address >= VIRT_RAM_BASE && bytes <= VIRT_RAM_BYTES &&
-           address - VIRT_RAM_BASE <= VIRT_RAM_BYTES - bytes;
+           address - VIRT_RAM_BASE <= VIRT_RAM_BYTES - bytes &&
+           (address + bytes <= (u32)__kernel_private_start ||
+            address >= (u32)__kernel_private_end);
+}
+
+static u32 user_output_range(u32 address, u32 bytes)
+{
+    if ((address & 3U) || bytes > VIRT_PROGRAM_BYTES) return 0;
+    return (address >= VIRT_PROGRAM_BASE &&
+            address - VIRT_PROGRAM_BASE <= VIRT_PROGRAM_BYTES - bytes) ||
+           scheduler_user_stack_range(address, bytes);
+}
+
+u32 scheduler_user_stack_range(u32 address, u32 bytes)
+{
+    if (!scheduler_live)
+        return bytes <= 0x10000U && address >= 0x83ff0000U &&
+               address - 0x83ff0000U <= 0x10000U - bytes;
+    Task *task = &tasks[current_task];
+    return bytes <= task->stack_high - task->stack_low &&
+           address >= task->stack_low &&
+           address - task->stack_low <=
+               task->stack_high - task->stack_low - bytes;
 }
 
 static u32 percent_of_ticks(u32 part, u32 total)
@@ -119,10 +165,13 @@ void scheduler_start(u32 shell_stack_top)
         tasks[i].started = 0;
         tasks[i].exit_status = 0;
         tasks[i].wait_event = 0;
+        tasks[i].minimum_sp = 0;
+        tasks[i].stack_released = 1;
     }
     for (u32 i = 0; i < 9U; ++i) event_counts[i] = 0;
     tasks[0].stack_low = shell_stack_top - TASK_STACK_BYTES;
     tasks[0].stack_high = shell_stack_top;
+    tasks[0].minimum_sp = shell_stack_top;
     tasks[0].state = RUNNING;
     tasks[0].started = 1;
     tasks[0].parent_id = 0xffffffffU;
@@ -153,12 +202,19 @@ static int scheduler_create_internal(void (*entry)(void), u32 priority,
             continue; /* reserve idle slot */
         if (tasks[i].state != 0 && tasks[i].state != TERMINATED)
             continue;
+        u32 stack = (u32)page_alloc(i, 1);
+        if (!stack) return -1;
+        /* The lower 32 bytes are a guard; the rest is a diagnostic fill. */
+        for (u32 word = 0; word < TASK_STACK_BYTES / 4U; ++word)
+            ((u32 *)stack)[word] = word < 8U ? 0xdeadbeefU : 0xa5a5a5a5U;
         Task *t = &tasks[i];
         t->state = NEW;
         for (u32 j = 0; j < FRAME_WORDS; ++j)
             t->frame[j] = 0;
-        t->stack_low = (u32)&stacks[i - 1U][0];
+        t->stack_low = stack;
         t->stack_high = t->stack_low + TASK_STACK_BYTES;
+        t->minimum_sp = t->stack_high;
+        t->stack_released = 0;
         t->frame[1] = (u32)scheduler_task_return;
         t->frame[2] = t->stack_high;
         t->frame[3] = gp;
@@ -186,6 +242,7 @@ static int scheduler_create_internal(void (*entry)(void), u32 priority,
         t->name[15] = 0;
         t->ready_order = ++ready_order;
         t->state = READY;
+        pmp_select_task(current_task);
         return (int)i;
     }
     return -1;
@@ -222,6 +279,11 @@ static void schedule(u32 *frame, u32 timer_event)
     u32 sp = frame[2];
     if ((sp & 15U) || sp <= old->stack_low || sp > old->stack_high)
         panic("task stack bounds", frame);
+    if (sp < old->minimum_sp) old->minimum_sp = sp;
+    if (current_task != 0U)
+        for (u32 i = 0; i < 8U; ++i)
+            if (((u32 *)old->stack_low)[i] != 0xdeadbeefU)
+                panic("task stack guard", frame);
 
     if (timer_event) {
         ++scheduler_ticks;
@@ -310,6 +372,13 @@ static void schedule(u32 *frame, u32 timer_event)
         current_task = next;
         copy_frame(frame, tasks[next].frame);
     }
+    /* We are on the ISR stack. The old U stack is no longer in use. */
+    if (old->state == TERMINATED && !old->stack_released) {
+        if (page_free(old->id, (void *)old->stack_low, 1U))
+            panic("task stack release", frame);
+        old->stack_released = 1;
+    }
+    pmp_select_task(current_task);
 }
 
 /* Called with interrupts masked on the ISR stack, before mret. */
@@ -344,14 +413,20 @@ void scheduler_cancel_app_tasks(void)
             task->state = TERMINATED;
             task->terminated_tick = scheduler_ticks;
             task->exit_status = 0xffffffffU; /* canceled at program exit */
+            if (!task->stack_released) {
+                if (page_free(i, (void *)task->stack_low, 1U))
+                    panic("app task stack release", 0);
+                task->stack_released = 1;
+            }
         }
     }
+    pmp_select_task(current_task);
 }
 
 static u32 task_info(u32 id, SchedulerTaskInfo *out, const u32 *active_frame)
 {
     if (id >= TASK_COUNT || tasks[id].state == 0 ||
-        ((u32)out & 3U) || !user_ram_range((u32)out, sizeof(*out)))
+        !user_output_range((u32)out, sizeof(*out)))
         return 4U;
     Task *task = &tasks[id];
     out->id = id;
@@ -374,13 +449,16 @@ static u32 task_info(u32 id, SchedulerTaskInfo *out, const u32 *active_frame)
     out->context_switches = task->switches;
     out->stack_bytes = TASK_STACK_BYTES;
     out->exit_status = task->exit_status;
+    out->stack_used_bytes = task->stack_high - task->minimum_sp;
+    out->stack_allocated_bytes = id == 0U || !task->stack_released ?
+                                 TASK_STACK_BYTES : 0U;
     for (u32 i = 0; i < 16U; ++i) out->name[i] = task->name[i];
     return 0;
 }
 
 static u32 system_info(SchedulerSystemInfo *out)
 {
-    if (((u32)out & 3U) || !user_ram_range((u32)out, sizeof(*out)))
+    if (!user_output_range((u32)out, sizeof(*out)))
         return 4U;
     out->tick_ms = SCHED_TICK_MS;
     out->total_ticks = scheduler_ticks;
@@ -436,6 +514,9 @@ void scheduler_ecall(u32 *frame)
     if (service == SYSCALL_CREATE) {
         u32 entry = frame[10], priority = frame[11], name = frame[12];
         if ((entry & 3U) || !user_ram_range(entry, 4U) ||
+            !((entry >= VIRT_RAM_BASE && entry < VIRT_PROGRAM_BASE) ||
+              (entry >= VIRT_PROGRAM_BASE &&
+               entry < VIRT_PROGRAM_BASE + VIRT_PROGRAM_BYTES)) ||
             (name && !user_ram_range(name, 16U)) ||
             priority == 0U || priority > 255U) {
             frame[10] = 0xffffffffU;

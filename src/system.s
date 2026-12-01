@@ -52,12 +52,24 @@ endfn
 .if PMP_CUSTOM_CONFIG == 0
 fn setup_pmp
 .if RV32I_PROFILE == 1
-    # One locked 64 MiB NAPOT region grants U-mode access only to RAM.
-    # All MMIO and flash addresses remain unmatched and therefore M-only.
-    li t0, (RAM_START_ADDR >> 2) | (((RAM_END_ADDR - RAM_START_ADDR + 1) >> 3) - 1)
+    # PMP priority is lowest entry first. Entry 0 denies the private
+    # 256 KiB kernel heap/metadata window to U Mode. Entries 1..8 are
+    # updated on task switches to deny other task stacks. Entry 9 grants
+    # the remaining 64 MiB RAM. Unmatched MMIO remains M-only.
+    # L=0 is required so M Mode can manage the private region; U Mode
+    # cannot change PMP CSRs. QEMU virt provides at least ten PMP entries.
+    la t0, __kernel_private_start
+    srli t0, t0, 2
+    li t1, ((0x00040000 >> 3) - 1)
+    or t0, t0, t1
     csrw pmpaddr0, t0
-    li t0, 0x9f                         # L=1, A=NAPOT, R/W/X=1
+    li t0, (RAM_START_ADDR >> 2) | (((RAM_END_ADDR - RAM_START_ADDR + 1) >> 3) - 1)
+    csrw pmpaddr9, t0
+    li t0, 0x18                         # entry0 deny NAPOT
     csrw pmpcfg0, t0
+    csrw pmpcfg1, zero
+    li t0, 0x1f00                       # entry9 allow RWX NAPOT
+    csrw pmpcfg2, t0
 .else
     li t0, (RAM_START_ADDR / 2) >> 2   # region 0 - addresses before RMA
     csrw pmpaddr0, t0                  # if RAM starts at zero, the region is zero-size
