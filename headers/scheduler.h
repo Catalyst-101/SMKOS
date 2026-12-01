@@ -54,6 +54,13 @@ u32 scheduler_get_task_stack(u32 id);
 u32 scheduler_get_task_info(u32 id, SchedulerTaskInfo *out);
 u32 scheduler_get_system_info(SchedulerSystemInfo *out);
 u32 scheduler_user_stack_range(u32 address, u32 bytes);
+u32 scheduler_shell_cmd(const char *argument);
+void scheduler_kernel_signal_event(u32 event_id);
+u32 scheduler_kernel_app_base(void);
+u32 scheduler_kernel_slot_busy(u32 base, u32 bytes);
+int scheduler_kernel_spawn_app(u32 entry, u32 gp, const char *name);
+u32 scheduler_kernel_kill(u32 id);
+u32 scheduler_kernel_priority(u32 id, u32 priority);
 u32 scheduler_event_wait(u32 event_id);
 u32 scheduler_event_signal(u32 event_id);
 

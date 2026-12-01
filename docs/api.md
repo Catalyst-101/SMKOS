@@ -17,6 +17,45 @@ The constants used below (`SYSFN_*`, `ERR_*`, `CFG_*`, `DEV_*`) are defined in
 The test in [`tests/test_syscall.c`](../tests/test_syscall.c) exercises the interface
 described here (`make run TEST_NAME=syscall`).
 
+## Phase 6 private services (main RV32IMA profile)
+
+These are native User Mode ECALLs, separate from inherited `SYSFN_*` calls.
+`headers/phase6.h` defines IDs and data structures;
+`headers/phase6_user.h` provides freestanding C wrappers. Put the service in
+`a5`, arguments in `a0`-`a2`; read the result from `a0` and error from `a5`.
+Error 0 means success, 3 unsupported, 4 invalid, and 6 unavailable/busy.
+Buffers must lie entirely in permitted guest RAM for the current caller.
+
+| `a5` | Service | `a0`, `a1`, `a2` | Result |
+|---|---|---|---|
+| 110 | send | destination task, data, 1-32 bytes | mailbox enqueue |
+| 111 | receive | `P6Message*` | sender, size, and data copied out |
+| 112 | open | name, flags (`CREATE=1`, `WRITE=2`) | descriptor 3-6 |
+| 113 | close | descriptor | closes caller's descriptor |
+| 114 | read | descriptor, buffer, count <=512 | bytes read |
+| 115 | write | descriptor, buffer, count <=512 | bytes written |
+| 116 | seek | descriptor, absolute offset | new offset |
+| 117 | stat | name, `P6FileInfo*` | metadata |
+| 118 | list | index, `P6FileInfo*` | indexed TAR/disk entry |
+| 119 | format | none | shell task only; erases block image |
+| 120 | syscall stats | `P6SyscallStats*` | counters |
+| 121 | allocate page | size 4096 | owned page pointer |
+| 122 | free page | owned page pointer | releases page |
+| 123 | remove | name | removes a disk file |
+| 124 | task ID | none | caller's task ID |
+| 125 | filesystem info | `P6FsInfo*` | mount/capacity counters |
+| 126 | power | 0 shutdown, 1 reboot | shell task only |
+| 127 | spawn | TAR ELF filename | new task ID; shell task only |
+| 128 | kill | task ID | shell task only |
+| 129 | priority | task ID, priority 1-255 | shell task only |
+| 130 | architecture snapshot | `P6ArchInfo*` | saved user registers and current CSR/PMP/counter values |
+
+Mailboxes have four messages per task. `p6_send` and `p6_recv` in the user
+header accept a blocking flag; they retry on error 6 using scheduler wait/
+sleep. The writable disk has 16 files of at most 512 bytes each. TAR files
+are read-only, and descriptors are private to each task. The two fixed ELF
+slots and shared-memory limits are described in [Phase 6 system](PHASE6_SYSTEM.md).
+
 ## Phase 3 task API (main RV32IMA profile)
 
 The scheduler adds private User Mode ECALLs 90-100 on `virt`. These are

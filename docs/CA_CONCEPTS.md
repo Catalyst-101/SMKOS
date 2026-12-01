@@ -1,6 +1,6 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 5.
+Status and evidence below are limited to behavior verified through Phase 6.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -11,7 +11,7 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | M extension | Existing upstream, preserved | `lib/math32.s`, `lib/math64.s`, `tests/test_math32.c`, `tests/test_math64.c`, `tests/test_irq.s` | Real guest execution |
 | A extension | Phase 5 implementation | `arch/riscv/atomic.s`, `test_phase5`, `hw atomic`; objdump verified AMO and LR/SC | Real guest atomic instructions |
 | Zicsr | Original extension | `arch/riscv/csr.s`, `src/startup.s`, `src/irq.s`; boot snapshot and panic tests | Real CSR instructions |
-| Zifencei | Supported ISA profile | ELF/QEMU profile; instruction stream synchronization use is planned | Hardware capability, not yet demonstrated |
+| Zifencei | Phase 6 implementation | ELF/QEMU profile and `fence.i` after loading fixed ELF app slots | Real guest instruction synchronization |
 | R/I/S/B/U/J instruction formats | Existing upstream and original tests | Assembly across `src/`, `lib/`, `arch/riscv/`; inspect `objdump -d` | Real machine instructions |
 | R-format decoding | Extended upstream | `src/reflection.s` `refl_decode_r_instr`, `refl_get_reg_id`; `tests/test_reflection.c` | Native guest computation |
 | x0 write behavior | Extended upstream | `refl_set_reg` discards writes; `tests/test_reflection.c` | Native guest computation |
@@ -24,7 +24,7 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | ELF sections, entry, linker symbols | Original extension | `platforms/virt-rv32ima.ld`, `src/startup.s`; `readelf`, BSS and initialized-data boot checks | Real binary layout |
 | Physical memory map | Phase 4 extension | Linker section and pool symbols, `mem map`, `tests/test_memory.c`; 64 MiB QEMU `virt` RAM | Real QEMU memory map |
 | PMP and MMIO isolation | Extended upstream through Phase 4 | NAPOT entries in `src/system.s` and `arch/riscv/pmp.s`; controlled private-heap and other-task-stack load faults | Real hardware protection, shared kernel/app RAM remains accessible |
-| ECALL and syscall ABI | Existing upstream, preserved | `src/irq.s` `handle_syscall`, `src/system.s` `sys_call`, `tests/test_syscall.c` | Real privilege transition |
+| ECALL and syscall ABI | Existing upstream, extended in Phase 6 | `src/irq.s` dispatch, `kernel/phase6.c`, `test_syscall` and `test_phase6` | Real privilege transition and validated guest buffers |
 | Timer interrupt and register preservation | Original extension | `timer_tick_count`, `tests/test_context.s` waits for tick and checks x16–x31 | Real QEMU interrupt |
 | PLIC/UART external interrupt | Extended upstream | `src/irq.s` `handle_ext_irq`, UART driver, injected-input `test_ext_context.s` | Real QEMU interrupt |
 | Nested trap policy | Original implementation | `mscratch` sentinel in `src/irq.s`; `TEST_NAME=nested` | Real controlled fault |
@@ -43,7 +43,11 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | PLIC claim/completion | Phase 5 extension of upstream | bounded vector dispatch, per-source counters, block and UART IRQ counts | Real QEMU interrupt controller |
 | LR/SC, AMO and interrupt-safe lock | Phase 5 implementation | `atomic.s`, `test_phase5`, `hw atomic` race demo | Real RISC-V A extension, single hart |
 | VirtIO MMIO split queue | Phase 5 implementation | descriptor/available/used rings and fences in `kernel/phase5.c`; QEMU block round trip | Real guest-driven DMA/device protocol |
-| VirtIO block storage | Phase 5 implementation | `hw test` wrote and verified sector 0 of a disposable 1 MiB raw image | Functional block sector I/O; no filesystem |
+| VirtIO block storage | Phase 5 implementation, used by Phase 6 | `hw test` sector I/O and `test_phase6_fs`/`test_phase6_persist` on a dedicated image | Real guest block I/O |
+| VFS and persistent file descriptors | Phase 6 implementation | TAR plus SFS1 block files, per-task offsets, `test_phase6_fs` and second-boot persistence | Real guest file I/O; flat 16-file limit |
+| Message queues and IPC | Phase 6 implementation | Four-message per-task queues, `test_phase6`, and native two-worker `ipc-demo` PASS | Real guest scheduling and data exchange |
+| ELF32 executable loading | Phase 6 implementation | Validated two fixed app slots, `fence.i`, separate stacks, `test_phase6_spawn` | Real concurrent guest code; no relocation or address-space isolation |
+| Native shell editing and diagnostics | Phase 6 implementation | Interactive QEMU history/arrows/tab, `regs`, `csr`, `pmp`, `syscalls` | Real guest shell and architectural state |
 | SJF/SRTF/MLFQ simulator | Phase 3 implementation | Native `sched-lab` app; custom two-job QEMU workload returned 80% utilization | Educational guest simulation, not kernel dispatch |
 | Kernel dynamic allocation | Phase 4 implementation | `kernel/memory.c`, `test_memory`; split, reuse, coalesce, aligned/calloc, invalid frees, canary, statistics | Real guest allocator in PMP-protected RAM |
 | Physical page ownership | Phase 4 implementation | 512-page owner table, contiguous allocation, 16 reserved graphics pages, worker stack cleanup | Real guest physical pages; no page tables |

@@ -43,6 +43,7 @@ static struct {
 extern char __text_start[], __text_end[], __rodata_start[], __rodata_end[];
 extern char __data_start[], __data_end[], __bss_start[], __bss_end[];
 extern char __kernel_private_start[], __kernel_private_end[];
+extern char __kernel_image_end[];
 extern char __app_load_start[], __app_load_end[];
 extern char __page_pool_start[], __page_pool_end[];
 extern char __graphics_reserve_end[], __stack_top[];
@@ -68,8 +69,13 @@ static u32 user_read_range(u32 address, u32 bytes)
 {
     if (address < VIRT_RAM_BASE || bytes > VIRT_RAM_BYTES ||
         address - VIRT_RAM_BASE > VIRT_RAM_BYTES - bytes) return 0;
-    return address + bytes <= (u32)__kernel_private_start ||
-           address >= (u32)__kernel_private_end;
+    if (address + bytes <= (u32)__kernel_image_end) return 1;
+    if (bytes <= VIRT_PROGRAM_BYTES && address >= VIRT_PROGRAM_BASE &&
+        address - VIRT_PROGRAM_BASE <= VIRT_PROGRAM_BYTES - bytes) return 1;
+    u32 app = scheduler_kernel_app_base();
+    if (app && bytes <= VIRT_PROGRAM_BYTES && address >= app &&
+        address - app <= VIRT_PROGRAM_BYTES - bytes) return 1;
+    return scheduler_user_stack_range(address, bytes);
 }
 
 /* Walk by physical adjacency, validating each header before following it. */

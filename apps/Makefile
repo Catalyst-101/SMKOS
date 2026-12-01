@@ -61,7 +61,7 @@ MAKE := OUT=$(ROOT)/$(OUT) make --warn-undefined-variables --no-print-directory
 
 APPS := hello-asm hello-c date ls fbdump snake tetris
 ifeq ($(PROFILE),rv32ima)
-APPS += sched-demo sched-lab
+APPS += sched-demo sched-lab ipc-demo spawn-a spawn-b
 endif
 APP_TARGETS := $(addsuffix .elf, $(addprefix $(OUT)/, $(APPS)))
 APP_RELEASES := $(addprefix $(RELEASE)/, $(APPS))
@@ -124,6 +124,8 @@ debug-all: $(APP_DEBUGS)
 
 disc: release-all
 	rm -f disc.tar
+	cp $(OUT)/spawn-a.elf $(RELEASE)/spawn-a.elf
+	cp $(OUT)/spawn-b.elf $(RELEASE)/spawn-b.elf
 	touch $(OUT)/release/.system
 	ls -A $(OUT)/release | xargs tar -cvf disc.tar -C $(OUT)/release
 	truncate -c -s 32M disc.tar

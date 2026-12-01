@@ -3,6 +3,7 @@
 #include "platforms/virt_memory.h"
 #include "io.h"
 #include "memory.h"
+#include "phase6.h"
 
 #ifndef SCHED_TICK_MS
 #define SCHED_TICK_MS 16U
@@ -79,12 +80,64 @@ extern void pmp_set_stacks(const u32 *addresses, u32 cfg0, u32 cfg1,
                            u32 cfg2);
 static int scheduler_create_internal(void (*entry)(void), u32 priority,
                                      const char *name, u32 gp, u32 tp);
+static void pmp_select_task(u32 selected);
 static void scheduler_idle(void) { for (;;) __asm__ volatile("" ::: "memory"); }
 
 static void copy_frame(u32 *to, const u32 *from)
 {
     for (u32 i = 0; i < FRAME_WORDS; ++i)
         to[i] = from[i];
+}
+
+u32 scheduler_kernel_app_base(void)
+{
+    if (!scheduler_live) return 0;
+    u32 pc = tasks[current_task].entry_pc;
+    if (pc >= 0x81000000U && pc < 0x81040000U) return 0x81000000U;
+    if (pc >= 0x81040000U && pc < 0x81080000U) return 0x81040000U;
+    return 0;
+}
+u32 scheduler_kernel_slot_busy(u32 base, u32 bytes)
+{
+    if (!scheduler_live) return 1;
+    for (u32 i = 2; i < TASK_COUNT; ++i)
+        if (tasks[i].state != 0U && tasks[i].state != TERMINATED &&
+            tasks[i].entry_pc >= base && tasks[i].entry_pc - base < bytes)
+            return 1;
+    return 0;
+}
+int scheduler_kernel_spawn_app(u32 entry, u32 gp, const char *name)
+{
+    int id = scheduler_create_internal((void (*)(void))entry, 1U, name, gp, 0);
+    if (id < 0) return id;
+    Task *task = &tasks[id];
+    /* The inherited app startup reads argc from sp. Give it a valid zero
+       argument byte inside its own 16-byte-aligned stack frame. */
+    task->frame[2] = task->stack_high - 16U;
+    *(u32 *)(task->stack_high - 16U) = 0;
+    return id;
+}
+u32 scheduler_kernel_kill(u32 id)
+{
+    if (id < 2U || id >= TASK_COUNT || id == current_task ||
+        tasks[id].state == 0U || tasks[id].state == TERMINATED) return 4U;
+    phase6_task_exit(id);
+    tasks[id].state = TERMINATED;
+    tasks[id].terminated_tick = scheduler_ticks;
+    tasks[id].exit_status = 0xffffffffU;
+    if (!tasks[id].stack_released) {
+        if (page_free(id, (void *)tasks[id].stack_low, 1U)) return 4U;
+        tasks[id].stack_released = 1;
+    }
+    pmp_select_task(current_task);
+    return 0;
+}
+u32 scheduler_kernel_priority(u32 id, u32 priority)
+{
+    if (id < 2U || id >= TASK_COUNT || priority < 1U || priority > 255U ||
+        tasks[id].state == 0U || tasks[id].state == TERMINATED) return 4U;
+    tasks[id].priority = priority;
+    return 0;
 }
 
 /* PMP has 16 entries on the tested QEMU CPU. Deny every other live 4 KiB
@@ -410,6 +463,7 @@ void scheduler_cancel_app_tasks(void)
         if (task->entry_pc >= VIRT_PROGRAM_BASE &&
             task->entry_pc < VIRT_PROGRAM_BASE + VIRT_PROGRAM_BYTES &&
             task->state != 0U && task->state != TERMINATED) {
+            phase6_task_exit(i);
             task->state = TERMINATED;
             task->terminated_tick = scheduler_ticks;
             task->exit_status = 0xffffffffU; /* canceled at program exit */
@@ -485,6 +539,12 @@ static void wake_waiter(u32 event)
         tasks[best].ready_order = ++ready_order;
     } else if (event_counts[event] < 1024U)
         ++event_counts[event];
+}
+
+void scheduler_kernel_signal_event(u32 event_id)
+{
+    if (scheduler_live && event_id >= 1U && event_id <= 8U)
+        wake_waiter(event_id);
 }
 
 /* Called after the PLIC handler has drained the UART into its ring buffer. */
@@ -593,6 +653,7 @@ void scheduler_ecall(u32 *frame)
         old->state = SLEEPING;
     } else if ((service == SYSCALL_EXIT || service == 4U) &&
                current_task != 0U && current_task != 1U) {
+        phase6_task_exit(current_task);
         old->state = TERMINATED;
         old->terminated_tick = scheduler_ticks;
         old->exit_status = duration;
@@ -755,4 +816,13 @@ u32 scheduler_get_current(void) { return 0xffffffffU; }
 u32 scheduler_is_worker(void) { return 0; }
 void scheduler_cancel_app_tasks(void) {}
 u32 scheduler_shell_cmd(const char *argument) { (void)argument; return 3U; }
+void scheduler_kernel_signal_event(u32 event_id) { (void)event_id; }
+u32 scheduler_kernel_app_base(void) { return 0; }
+u32 scheduler_kernel_slot_busy(u32 base, u32 bytes)
+{ (void)base; (void)bytes; return 1; }
+int scheduler_kernel_spawn_app(u32 entry, u32 gp, const char *name)
+{ (void)entry; (void)gp; (void)name; return -1; }
+u32 scheduler_kernel_kill(u32 id) { (void)id; return 4; }
+u32 scheduler_kernel_priority(u32 id, u32 priority)
+{ (void)id; (void)priority; return 4; }
 #endif

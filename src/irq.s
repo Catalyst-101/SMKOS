@@ -411,6 +411,9 @@ fn handle_exception_vector
     li t0, 8                           # private U-mode scheduling ECALLs
     bne s1, t0, 5f
     lw t0, 72(sp)                      # saved a5 service ID
+    mv a0, t0
+    call phase6_record_syscall
+    lw t0, 72(sp)                      # C call may clobber caller-saved t0
     li t1, 101                         # private memory inspection/check ECALLs
     blt t0, t1, 9f
     li t1, 105
@@ -431,6 +434,20 @@ fn handle_exception_vector
     csrw mepc, t0
     j 3f
 10:
+    li t1, 110
+    blt t0, t1, 11f
+    li t1, 130
+    bgt t0, t1, 11f
+    addi a0, sp, 12
+    call phase6_ecall
+    lw t0, 72(sp)                      # a5 in saved U frame
+    beqz t0, 13f
+    call phase6_record_error
+13:
+    lw t0, 140(sp)
+    csrw mepc, t0
+    j 3f
+11:
     li t1, 1                           # legacy sleep and idle services
     beq t0, t1, 6f
     li t1, 2
@@ -517,6 +534,11 @@ fn handle_syscall
     push s1, 8
     mv s1, a0
 
+.if RV32I_PROFILE == 1
+    call phase6_legacy_guard
+    bnez a0, 1f
+.endif
+
     # csrs mstatus, 0x8                  # enable interrupts back, no need to block them
                                        # for the time of executing a syscall
 
@@ -532,7 +554,7 @@ fn handle_syscall
     sw a0, 40(s1)
     sw a1, 44(s1)
     sw a5, 60(s1)
-
+1:
     pop s1, 8
     stack_free
     ret
