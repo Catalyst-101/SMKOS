@@ -1,8 +1,9 @@
 # SMKOS implementation status
 
 Updated 2026-12-02. Phases 1-9 are complete for their documented bounded
-scope on the primary single-hart QEMU `virt` profile.
-Phases 10-12 remain future work.
+scope on the primary single-hart QEMU `virt` profile. Phase 10 has a separate
+working advanced RV32 profile for Supervisor Mode, Sv32, and up to four harts.
+Phases 11-12 remain future work.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -85,6 +86,37 @@ pipeline/cache/branch/multicycle-datapath/heap models. Build-time GNU
 compiler disassembly is packaged into the guest app. Model values are labeled
 as simulations; guest counters are labeled as QEMU measurements. See
 [Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
+
+Phase 10 adds an isolated native `advanced/` build profile. Hart 0 constructs
+two-level Sv32 page tables and two distinct User address spaces. M-mode boot
+sets PMP/delegation and per-hart trap stacks; S-mode handles User ECALLs,
+expected page faults, delegated software interrupts, and a real `satp` switch
+with `sfence.vma`. Separate User code/data/stack permissions are tested.
+One-, two-, and four-hart builds distribute 16 jobs through RV32A atomics,
+record per-hart scheduler state and accounting, and verify Machine and
+Supervisor software interrupt acknowledgments. A guest page-walk display and
+explicitly simulated TLB example explain translation without claiming QEMU
+internal TLB measurements. The normal desktop and legacy profile remain
+unchanged. See [Phase 10 advanced profile](PHASE10_ADVANCED.md).
+
+## Phase 10 verification on 2026-12-02
+
+- `make phase10-test TOOL=riscv64-unknown-elf`: QEMU 1-, 2-, and 4-hart
+  advanced builds all exited successfully after checking S-mode/Sv32 entry,
+  two User address spaces, permission and invalid-mapping faults, controlled
+  ECALL handling, per-hart jobs, and Machine/Supervisor IPIs.
+- `make test TEST_TIMEOUT=12 TOOL=riscv64-unknown-elf
+  CC=riscv64-unknown-elf-gcc`: 22 original primary suites, 470 assertions
+  passed. `make test PROFILE=legacy TEST_TIMEOUT=12` passed nine suites and
+  140 assertions.
+- `python3 tests/phase8_qmp.py` and `python3 tests/phase9_qmp.py`: desktop
+  and Architecture Lab boots and interactions passed.
+- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`: 13 guest
+  GPU assertions passed.
+- `readelf -h -A advanced/build/phase10-h4.elf`: ELF32 RISC-V, RV32IMA with
+  Zicsr/Zifencei, and 16-byte stack alignment. `objdump -d` showed `mret`,
+  `sret`, `satp`, `sfence.vma`, and `amoadd.w.aqrl`. `git diff --check`
+  passed. All Phase 10 changes remain uncommitted.
 
 ## Phase 9 verification on 2026-12-02
 
@@ -273,10 +305,12 @@ device-independent tests. These were not rerun in this Phase 3 turn.
 
 ## Limits and exact next task
 
-Tasks still share the kernel image, task table, app region, and unused RAM.
+Tasks in the default M-mode profile still share the kernel image, task table,
+app region, and unused RAM.
 PMP protects the private heap and other live task stacks, but full kernel or
 process isolation is not established. The heap, page pool, task slots, and
-stacks are bounded. There is no Supervisor Mode, Sv32, or desktop.
+stacks are bounded. Supervisor Mode and Sv32 are available only in the
+separate advanced profile, which does not run the desktop.
 Scheduler statistics are timer samples; the lab is not cycle
 accurate.
 
@@ -306,6 +340,11 @@ geometry; the serial lab exposes configurable geometry. These bounds and the
 QEMU measurement limits are detailed in
 [Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
 
-The exact next task is Phase 10's isolated multi-hart investigation: establish
-one-, two-, and four-hart boot baselines and per-hart trap/stack design without
-changing the working single-hart profile.
+Phase 10's advanced profile is intentionally fixed: four harts maximum, two
+static User spaces, 16 cooperative jobs, and no general S-mode ELF loader,
+preemptive process scheduler, or desktop. These boundaries are detailed in
+[Phase 10 advanced profile](PHASE10_ADVANCED.md).
+
+The exact next task is Phase 11's reproducible debugging and stress-test
+workflow: add GDB breakpoint instructions and independent resource-exhaustion
+tests for the default and advanced profiles before changing kernel behavior.

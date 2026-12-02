@@ -6,6 +6,7 @@
 MACHINE ?= virt
 PROFILE ?= rv32ima
 TICK_MS ?= 16
+HARTS ?= 2
 
 # Output device(s), see README. Tests print plain text to the serial console,
 # except the "terminal" test which exercises the terminal emulation.
@@ -125,7 +126,7 @@ TEST_OBJ_FILES += $(OBJDIR)/test_$(TEST_NAME).o
 
 #----------------------------------------
 
-.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug
+.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug phase10-advanced phase10-test
 
 default: $(BUILD)/$(MACHINE).bin
 
@@ -198,6 +199,16 @@ test:
 
 gdb:
 	gdb -ex 'target remote localhost:1234' $(BUILD)/$(ELF_NAME)
+
+# Independent M/S/Sv32 profile; the default desktop and legacy kernels retain
+# their existing boot and trap paths. Every supported hart count boots in QEMU.
+phase10-advanced:
+	$(MAKE) -C advanced TOOL=$(TOOL) HARTS=$(HARTS)
+
+phase10-test:
+	$(MAKE) -C advanced TOOL=$(TOOL) HARTS=1 test
+	$(MAKE) -C advanced TOOL=$(TOOL) HARTS=2 test
+	$(MAKE) -C advanced TOOL=$(TOOL) HARTS=4 test
 
 platforms/%.dts: %.dtb
 	dtc -I dtb -O dts $< > $@
