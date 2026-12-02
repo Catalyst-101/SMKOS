@@ -9,6 +9,7 @@
 #define H ((int)P7_HEIGHT)
 extern u32 p7_gpu_present_rect(u32 x, u32 y, u32 w, u32 h);
 static int dirty_x0 = W, dirty_y0 = H, dirty_x1, dirty_y1;
+static int clip_x0=0,clip_y0=0,clip_x1=W,clip_y1=H;
 static u32 rgb(u8 r,u8 g,u8 b) { return ((u32)r<<16)|((u32)g<<8)|b; }
 
 static void dirty(int x, int y)
@@ -20,7 +21,8 @@ static void dirty(int x, int y)
 }
 static void pixel(int x, int y, u32 color)
 {
-    if ((u32)x >= P7_WIDTH || (u32)y >= P7_HEIGHT) return;
+    if ((u32)x >= P7_WIDTH || (u32)y >= P7_HEIGHT ||
+        x<clip_x0 || y<clip_y0 || x>=clip_x1 || y>=clip_y1) return;
     DRAW_FB[y * W + x] = color & 0x00ffffffU;
     dirty(x, y);
 }
@@ -36,8 +38,11 @@ static void blend(int x, int y, u32 color, u32 alpha)
 static void fill(int x, int y, int w, int h, u32 color)
 {
     if (w <= 0 || h <= 0 || x >= W || y >= H || x + w <= 0 || y + h <= 0) return;
-    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
-    int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+    int x0 = x < clip_x0 ? clip_x0 : x;
+    int y0 = y < clip_y0 ? clip_y0 : y;
+    int x1 = x+w > clip_x1 ? clip_x1 : x+w;
+    int y1 = y+h > clip_y1 ? clip_y1 : y+h;
+    if (x0>=x1 || y0>=y1) return;
     for (int py = y0; py < y1; ++py)
         for (int px = x0; px < x1; ++px) DRAW_FB[py * W + px] = color & 0x00ffffffU;
     dirty(x0, y0); dirty(x1 - 1, y1 - 1);
@@ -189,6 +194,19 @@ void p7_draw_cursor(u32 x,u32 y)
 {
     p7_draw_demo(); cursor((int)x,(int)y);
 }
+void p8_gfx_clear(u32 c) { fill(0,0,W,H,c); }
+void p8_gfx_fill(int x,int y,int w,int h,u32 c) { fill(x,y,w,h,c); }
+void p8_gfx_outline(int x,int y,int w,int h,u32 c) { rect(x,y,w,h,c); }
+void p8_gfx_line(int x0,int y0,int x1,int y1,u32 c) { line(x0,y0,x1,y1,c); }
+void p8_gfx_text(int x,int y,const char *s,u32 c,u32 max_width)
+{ text(x,y,s,c,max_width); }
+void p8_gfx_blend(int x,int y,u32 c,u32 alpha) { blend(x,y,c,alpha); }
+void p8_gfx_clip(int x,int y,int w,int h)
+{
+    if(w<=0 || h<=0) {clip_x0=clip_y0=0;clip_x1=W;clip_y1=H;return;}
+    clip_x0=x<0?0:x;clip_y0=y<0?0:y;
+    clip_x1=x+w>W?W:x+w;clip_y1=y+h>H?H:y+h;
+}
 u32 p7_present(void)
 {
     if (dirty_x0 >= dirty_x1 || dirty_y0 >= dirty_y1) return 1;
@@ -213,4 +231,17 @@ void p7_draw_demo(void) {}
 void p7_draw_cursor(u32 x,u32 y) { (void)x; (void)y; }
 u32 p7_present(void) { return 0; }
 u32 p7_checksum(void) { return 0; }
+void p8_gfx_clear(u32 c) { (void)c; }
+void p8_gfx_fill(int x,int y,int w,int h,u32 c)
+{ (void)x;(void)y;(void)w;(void)h;(void)c; }
+void p8_gfx_outline(int x,int y,int w,int h,u32 c)
+{ (void)x;(void)y;(void)w;(void)h;(void)c; }
+void p8_gfx_line(int x0,int y0,int x1,int y1,u32 c)
+{ (void)x0;(void)y0;(void)x1;(void)y1;(void)c; }
+void p8_gfx_text(int x,int y,const char *s,u32 c,u32 max_width)
+{ (void)x;(void)y;(void)s;(void)c;(void)max_width; }
+void p8_gfx_blend(int x,int y,u32 c,u32 alpha)
+{ (void)x;(void)y;(void)c;(void)alpha; }
+void p8_gfx_clip(int x,int y,int w,int h)
+{ (void)x;(void)y;(void)w;(void)h; }
 #endif

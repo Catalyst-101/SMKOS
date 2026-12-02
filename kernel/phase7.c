@@ -299,6 +299,9 @@ void virtio_mmio_irq(void)
     virtio_block_irq();
     phase7_irq();
 }
+u32 phase7_gpu_ready(void) { return gpu_live; }
+u32 phase7_keyboard_ready(void) { return keyboard_present; }
+u32 phase7_pointer_ready(void) { return pointer_present; }
 
 u32 p7_gpu_present_rect(u32 x, u32 y, u32 w, u32 h)
 {
@@ -367,4 +370,7 @@ void phase7_init(void) {}
 void phase7_ecall(u32 *frame) { (void)frame; }
 void phase7_irq(void) {}
 void virtio_mmio_irq(void) { virtio_block_irq(); }
+u32 phase7_gpu_ready(void) { return 0; }
+u32 phase7_keyboard_ready(void) { return 0; }
+u32 phase7_pointer_ready(void) { return 0; }
 #endif

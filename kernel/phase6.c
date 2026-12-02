@@ -2,6 +2,7 @@
    Original work; upstream TAR/syscall ABI remains available. */
 #include "phase6.h"
 #include "phase5.h"
+#include "phase8.h"
 #include "scheduler.h"
 #include "memory.h"
 #include "platforms/virt_memory.h"
@@ -255,6 +256,7 @@ void phase6_init(void)
 void phase6_task_exit(u32 task)
 {
     if (task >= TASKS) return;
+    phase8_task_exit(task);
     zero_bytes(&mailboxes[task], sizeof(Mailbox));
     zero_bytes(descriptors[task], sizeof(descriptors[task]));
     for (u32 i = 0; i < 8U; ++i) if (allocations[task][i]) {

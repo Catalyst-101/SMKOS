@@ -440,10 +440,28 @@ fn handle_exception_vector
     bgt t0, t1, 12f
     addi a0, sp, 12
     call phase7_ecall
+    lw t0, 72(sp)
+    beqz t0, 15f
+    call phase6_record_error
+15:
     lw t0, 140(sp)
     csrw mepc, t0
     j 3f
 12:
+    li t1, 136
+    blt t0, t1, 14f
+    li t1, 141
+    bgt t0, t1, 14f
+    addi a0, sp, 12
+    call phase8_ecall
+    lw t0, 72(sp)
+    beqz t0, 16f
+    call phase6_record_error
+16:
+    lw t0, 140(sp)
+    csrw mepc, t0
+    j 3f
+14:
     li t1, 110
     blt t0, t1, 11f
     li t1, 130
@@ -547,6 +565,8 @@ fn handle_syscall
 .if RV32I_PROFILE == 1
     call phase6_legacy_guard
     bnez a0, 1f
+    mv a0, s1
+    call phase8_capture_legacy       # bounded serial output for GUI terminal
 .endif
 
     # csrs mstatus, 0x8                  # enable interrupts back, no need to block them

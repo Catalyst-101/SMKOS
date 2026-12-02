@@ -82,8 +82,8 @@ commands include `tasks`, `top`, `cpuinfo`, `memmap`, `meminfo`, `heapinfo`,
 `kill ID`, `priority ID VALUE`, `scheduler`, `uart`, `virtio`, `timer`,
 `regs`, `decode WORD`, `disasm WORD`, `benchmark`, `theme on`, `settings`,
 `archlab [arrival:burst,...]`, `reboot`, and the inherited `sched`, `mem`,
-and `hw` commands. `gui` is implemented by Phase 7 when a VirtIO GPU is
-attached; `mkdir` remains unsupported. `disasm` currently
+and `hw` commands. The desktop starts automatically with a VirtIO GPU in
+Phase 8; `gui` reports its status. `mkdir` remains unsupported. `disasm` currently
 reports instruction fields rather than a complete mnemonic disassembly.
 
 ## Verification

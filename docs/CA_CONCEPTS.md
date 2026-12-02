@@ -1,6 +1,6 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 7.
+Status and evidence below are limited to behavior verified through Phase 8.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -56,5 +56,9 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | VirtIO GPU 2D scanout | Phase 7 implementation | Guest control queue, fenced completions, 640x480 QMP screenshot pixel checks | Real guest-driven QEMU pixels; fixed resolution |
 | Pixel rendering and bitmap font | Phase 7 implementation | Back/front buffers, dirty transfer, clipped primitives, ASCII glyph sample in screenshot | Native RV32 software renderer |
 | VirtIO input | Phase 7 implementation | Guest event queues, QMP key/Shift/text/tablet/button/wheel injection with 11 guest assertions | Real QEMU input interrupts and guest event processing |
-| Desktop/window manager | Not implemented | Planned for Phase 8 on the Phase 7 GPU/input foundation | No desktop claim |
+| Desktop/window manager | Phase 8 implementation | Auto-started User Mode desktop task, QMP screenshots and input test for focus/move/minimize/restore/resize/close | Real guest compositor; four windows |
+| Graphical shell terminal | Phase 8 implementation | `exec_cmd` called from desktop worker; guarded print capture and QMP `echo phase8` test | Actual native shell path for a bounded command subset |
+| Live system monitor | Phase 8 implementation | Scheduler, memory, hardware ECALL snapshots in desktop worker | Real QEMU kernel/task statistics, not simulated cycles |
+| Graphical file and editor I/O | Phase 8 implementation | QMP File Manager create and Text Editor save; serial shell verified stored content | Real guest VirtIO filesystem, flat storage limit |
+| Concurrent GUI and guest tasks | Phase 8 implementation | QMP desktop remained visible while two independent ELF tasks ran | Real single-hart scheduling; desktop consumes one worker slot |
 | Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |

@@ -1,7 +1,7 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phases 1-7 are complete for their documented scope on
-the primary single-hart QEMU `virt` profile. Phases 8-12 remain future work.
+Updated 2026-12-01. Phases 1-8 are complete for their documented scope on
+the primary single-hart QEMU `virt` profile. Phases 9-12 remain future work.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -60,8 +60,51 @@ available. `ipc-demo` exchanges real messages between two guest tasks;
 Phase 7 adds a native VirtIO GPU 2D control queue, 640x480 B8G8R8X8 guest
 framebuffers, a software renderer and original embedded bitmap font, and
 VirtIO keyboard/tablet input queues. The serial shell remains available with
-or without those devices; `gui` presents the graphics demo and `gui watch`
-shows input while moving a software cursor. See [Phase 7 graphics](PHASE7_GRAPHICS.md).
+or without those devices. The Phase 7 diagnostic `gui`/`gui watch` path is
+superseded by the Phase 8 desktop when it is running. See
+[Phase 7 graphics](PHASE7_GRAPHICS.md).
+
+Phase 8 adds a graphical boot splash based on real device readiness, a native
+desktop that starts automatically when a GPU is attached, a four-window
+manager with mouse focus/move/minimize/restore/resize/close, centralized dark
+and light palettes, reusable guest widgets, and managed Terminal, System
+Monitor, File Manager, Calculator, Text Editor, Clock, and Settings views.
+The desktop is one scheduled User Mode task; the serial shell remains a
+separate live task. The graphical terminal calls the actual native shell
+dispatcher for a safe subset of commands and mirrors its serial output into
+the window. The terminal has eight-command Up/Down history and 32-line wheel
+scrollback. The complete Architecture Lab is a Phase 9 dependency. See
+[Phase 8 desktop](PHASE8_DESKTOP.md).
+
+## Phase 8 verification on 2026-12-01
+
+All Phase 8 changes are uncommitted. Commands used the WSL native test copy
+with `TOOL=riscv64-unknown-elf` and `CC=riscv64-unknown-elf-gcc`.
+
+- `make test TEST_TIMEOUT=12`: 21 primary-profile suites, 358 assertions
+  passed, including 13 new Phase 8 service, capture, stats, and task-lifetime checks.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
+- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`:
+  13 assertions passed; `python3 tests/phase7_qmp.py` again confirmed native
+  GPU pixels and guest keyboard, tablet, button, and wheel input.
+- `make OUTPUT_DEV=2 build/rv32ima/virt-serial.elf` followed by
+  `python3 tests/phase8_qmp.py` booted QEMU with GPU, keyboard, tablet, TAR,
+  and a disposable VirtIO block image. QMP screenshots verified the 640x480
+  desktop and palette pixels. Input moved a window, launched File Manager
+  alongside other windows, created a disk file, executed `echo phase8` through
+  the graphical terminal and native shell, verified command recall and wheel
+  scrollback, launched two concurrent ELF tasks
+  while the desktop stayed responsive, evaluated `2-1` in Calculator, switched
+  to the light theme and blue accent, saved editor text to disk and read it from the serial
+  shell, exercised minimize/restore/resize/close, and shut QEMU down from the
+  power menu with exit status 0.
+- `make run-cli OUTPUT_DEV=2` booted without a GPU; `gui` reported no device
+  and `shutdown` exited cleanly. `make run-gui OUTPUT_DEV=2
+  DRIVE=apps/disc.tar` opened WSLg GTK; `gui` reported the active desktop and
+  `shutdown` exited cleanly.
+- The production kernel compiled; `readelf -h -A` showed ELF32 RISC-V,
+  RV32IMA/Zicsr/Zifencei and 16-byte stack alignment. `objdump -d` showed
+  native `ecall`, `mret`, `fence.i`, and RV32A instructions.
 
 ## Phase 7 verification on 2026-12-01
 
@@ -187,11 +230,21 @@ four descriptors and a four-message queue. ELF spawning supports two fixed
 load slots and validated ELF32 executables, without relocation or full
 process address-space isolation. `disasm` reports instruction fields, not
 complete mnemonics. Phase 7 graphics is a fixed 640x480 software-rendered
-demo, not yet a desktop/window manager. No GPU hotplug, resize handling, or
+device path now used by the Phase 8 desktop. No GPU hotplug, resize handling, or
 Unicode glyphs in the graphics font are implemented; the serial terminal
 retains its existing text behavior. A single GPU scanout and two input
 devices are supported on the primary QEMU profile.
 Architectural counters reported under QEMU are not physical CPU timing.
 
-The exact next task is Phase 8: build the native desktop/window manager on
-top of the verified guest GPU, input queues, filesystem, and task services.
+Phase 8 limits: GUI applications are managed components of one desktop task,
+not independent graphical processes. Four windows can be live at once; the
+desktop occupies one of six worker task slots. The graphical terminal runs a
+bounded command subset; the serial shell remains the full interface. File
+Manager shows the TAR archive and flat disk as two root volumes; no directory
+hierarchy exists. The graphics font is ASCII only; selection, clipboard,
+dynamic display modes, and persistent theme/accent settings are not implemented.
+The Phase 9 comprehensive Architecture Lab remains future work.
+
+The exact next task is Phase 9: implement the native Architecture Lab with
+measured CSR/task/device state clearly separated from educational pipeline,
+cache, and branch-prediction simulations.

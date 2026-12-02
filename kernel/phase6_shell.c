@@ -4,6 +4,7 @@
 #include "memory.h"
 #include "phase5.h"
 #include "phase7.h"
+#include "phase8.h"
 #include "io.h"
 #include "screen.h"
 #include "time.h"
@@ -270,7 +271,7 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         println("      heapinfo stackinfo interrupts devices diskinfo syscalls");
         println("      ls cat touch write rm cp mv df pwd cd sleep format reboot shutdown spawn");
         println("      kill priority regs csr pmp memdump decode disasm benchmark");
-        println("      theme settings run archlab gui [watch] (mkdir awaits later phases)");
+        println("      theme settings run archlab gui (mkdir awaits later phases)");
         println("      sched mem hw scheduler uart virtio timer top");
         println("Type an app name from the TAR archive to run it."); return 0;
     }
@@ -478,6 +479,11 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         if (error) return error;
         if (!display.available) {
             println("No VirtIO GPU; serial shell remains active."); return 6;
+        }
+        u32 desktop_id=0;
+        if (!p6_call(P8_STATUS,0,0,0,&desktop_id) && desktop_id>=2U) {
+            println("Desktop is active in the QEMU window; focus it to interact.");
+            return 0;
         }
         error = p6_call(P7_DRAW_DEMO, 0, 0, 0, 0);
         if (error) return error;
