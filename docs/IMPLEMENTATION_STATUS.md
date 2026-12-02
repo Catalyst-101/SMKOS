@@ -4,8 +4,9 @@ Updated 2026-12-02. Phases 1-9 are complete for their documented bounded
 scope on the primary single-hart QEMU `virt` profile. Phase 10 has a separate
 working advanced RV32 profile for Supervisor Mode, Sv32, and up to four harts.
 Phase 11's regression, debugger-stub, ELF-inspection, stress, and release
-workflow is complete within the bounded checks described below. Phase 12
-comprehensive documentation has not started, as requested.
+workflow is complete within the bounded checks described below. A feature
+inventory report has begun Phase 12 documentation; the broader final
+documentation and presentation package remains unfinished.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -111,6 +112,29 @@ Release artifacts now have a separate build directory, and a native Assembly
 `memmove` implements the standard freestanding ABI required by optimized C.
 The original upstream `memcpy` implementation and attribution remain intact.
 See [Phase 11 debugging and regression](PHASE11_DEBUGGING.md).
+
+## Terminal game and shell verification on 2026-12-02
+
+A reported `snake` launch from `make run-cli` faulted with `mcause=7` at
+`memfill` while writing address zero. The old `run-cli` target built with
+`OUTPUT_DEV=2` (serial only), so the game's `scr_init` received no text
+framebuffer. `run-cli` now uses `OUTPUT_DEV=5`, the text-screen-over-serial
+profile required by the inherited games. Snake and Tetris also check for a
+missing framebuffer and return an explanatory message instead of faulting if
+launched from a serial-only build, including the serial side of GUI mode.
+
+`uptime`, `cpuinfo`, and `meminfo` now show readable summaries; detailed raw
+values remain under `hw stats`, `csr`, and `mem stats`. `make test-terminal-apps`
+booted both QEMU builds with the TAR archive, checked the summaries, observed
+Snake and Tetris screen content, sent `q` to each, checked clean shutdown,
+and checked the serial-only capability messages without a kernel panic.
+`make test-all` then passed all CLI, legacy, block, GPU, GUI QMP, terminal-app,
+advanced, release-boot, and debugger-stub targets. An initial combined run
+found a premature screenshot assertion in the GUI stress test; it now waits
+up to three seconds for the actual open/close frame and passed on rerun.
+`make inspect` and `make inspect PROFILE=legacy` passed ELF/ISA/disassembly
+checks; `readelf -h -A` on Snake showed ELF32 RISC-V, RV32IMA extensions, and
+16-byte stack alignment. These changes are uncommitted.
 
 ## Phase 11 verification on 2026-12-02
 
@@ -393,5 +417,6 @@ static User spaces, 16 cooperative jobs, and no general S-mode ELF loader,
 preemptive process scheduler, or desktop. These boundaries are detailed in
 [Phase 10 advanced profile](PHASE10_ADVANCED.md).
 
-The exact next task is Phase 12 comprehensive documentation and diagrams,
-when requested. No Phase 12 work was started in this turn.
+The exact next task is to finish the broader Phase 12 documentation,
+presentation diagrams, and demonstration package when requested. The feature
+inventory report is complete; this remaining package was not done in this turn.

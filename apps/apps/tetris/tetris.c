@@ -17,11 +17,20 @@
 #include "screen.h"
 #include "sys_utils.h"
 #include "terminal.h"
+#include "io.h"
+
+/* scr_init() leaves this null when the kernel has no text framebuffer. */
+extern u8 *screen_ptr;
 
 static Game game;
 
 int main(void) {
     Game* g = &game;
+
+    if (!screen_ptr) {
+        prints("Tetris needs the text-screen terminal. Start with make run-cli.\n");
+        return 1;
+    }
 
     term_set_mode(1);
     term_hide_cursor();

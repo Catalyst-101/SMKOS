@@ -128,7 +128,7 @@ TEST_OBJ_FILES += $(OBJDIR)/test_$(TEST_NAME).o
 
 #----------------------------------------
 
-.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug release disasm inspect test-cli test-gui test-legacy test-block test-vm test-release test-debug test-all phase10-advanced phase10-test
+.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug release disasm inspect test-cli test-gui test-terminal-apps test-legacy test-block test-vm test-release test-debug test-all phase10-advanced phase10-test
 
 default: $(BUILD)/$(MACHINE).bin
 
@@ -171,8 +171,8 @@ ifdef BLOCK_IMAGE
 GUI_BLOCK := -drive file=$(BLOCK_IMAGE),format=raw,if=none,id=smkosblk -device virtio-blk-device,drive=smkosblk
 endif
 run-cli:
-	$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
-	$(QEMU) -kernel $(BUILD)/$(MACHINE)-serial.elf
+	$(MAKE) -s OUTPUT_DEV=5 $(BUILD)/$(MACHINE).elf
+	$(QEMU) -kernel $(BUILD)/$(MACHINE).elf
 
 run-gui:
 	$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
@@ -207,6 +207,12 @@ test-gui:
 	python3 tests/phase9_qmp.py
 	python3 tests/phase11_gui_stress.py
 
+test-terminal-apps:
+	$(MAKE) -s OUTPUT_DEV=5 build/rv32ima/virt.elf
+	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
+	$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC)
+	python3 tests/terminal_apps_qemu.py
+
 test-legacy:
 	$(MAKE) test PROFILE=legacy TEST_TIMEOUT=20
 
@@ -227,7 +233,7 @@ test-debug:
 	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
 	python3 tests/phase11_debug_stub.py
 
-test-all: test-cli test-legacy test-block test-gui test-vm test-release test-debug
+test-all: test-cli test-legacy test-block test-gui test-terminal-apps test-vm test-release test-debug
 
 # Builds and runs every test from $(TESTS) in QEMU; fails on the first failing test.
 # Run a subset with `make test TESTS="math64 string"`.
