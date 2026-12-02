@@ -10,6 +10,7 @@
 
 .global memcpy
 .global memset
+.global memmove
 .global memfill
 .global mem_reverse
 
@@ -44,6 +45,40 @@ fn memcpy
     dec a2
     j 2b
 3:                                  # finish
+    ret
+endfn
+
+
+# Standard freestanding memmove ABI. GCC may emit this for overlapping C
+# copies at -Os. Copy backward only when dst begins inside the source range;
+# return the original destination as required by the C calling convention.
+# Uses only caller-saved registers present in both RV32I and legacy RV32E.
+fn memmove
+    mv t0, a0
+    beqz a2, 4f
+    beq a0, a1, 4f
+    bltu a0, a1, 2f
+    sub t1, a0, a1
+    bgeu t1, a2, 2f
+    add a0, a0, a2
+    add a1, a1, a2
+1:
+    addi a0, a0, -1
+    addi a1, a1, -1
+    lbu t2, (a1)
+    sb t2, (a0)
+    addi a2, a2, -1
+    bnez a2, 1b
+    j 4f
+2:
+    lbu t2, (a1)
+    sb t2, (a0)
+    addi a0, a0, 1
+    addi a1, a1, 1
+    addi a2, a2, -1
+    bnez a2, 2b
+4:
+    mv a0, t0
     ret
 endfn
 

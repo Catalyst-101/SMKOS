@@ -7,6 +7,7 @@ MACHINE ?= virt
 PROFILE ?= rv32ima
 TICK_MS ?= 16
 HARTS ?= 2
+RELEASE ?= 0
 
 # Output device(s), see README. Tests print plain text to the serial console,
 # except the "terminal" test which exercises the terminal emulation.
@@ -20,7 +21,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8 phase9
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8 phase9 phase11_memmove phase11_stress
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -36,10 +37,11 @@ include platforms/$(MACHINE).mk
 #----------------------------------------
 # Build / compilation / execution flags
 
-TOOL := riscv64-none-elf
+TOOL ?= riscv64-unknown-elf
 AS := $(TOOL)-as
-CC := $(TOOL)-cc
+CC := $(TOOL)-gcc
 LD := $(TOOL)-ld
+GDB ?= gdb-multiarch
 
 ifeq ($(PROFILE),rv32ima)
 ifneq ($(MACHINE),virt)
@@ -76,7 +78,7 @@ QEMU := $(QEMU_CMD) -echr 17 -serial mon:stdio -serial file:riscv-os.log $(QEMU_
 # Non-interactive run used by the tests
 QEMU_TEST := $(QEMU_CMD) -serial stdio -monitor none
 
-ifneq ($(filter release, $(MAKECMDGOALS)),)
+ifeq ($(RELEASE),1)
     CFLAGS += -Os -Wl,--gc-sections
     LDFLAGS += --gc-sections
 else
@@ -105,7 +107,7 @@ SRC += src/platforms/$(MACHINE).s
 SRC += $(wildcard arch/riscv/*.s)
 KERNEL_C_SRC := $(wildcard kernel/*.c)
 
-BUILD := build/$(PROFILE)
+BUILD := build/$(PROFILE)$(if $(filter 1,$(RELEASE)),-release,)
 # Objects depend on the machine and the output device (assembler symbols),
 # so each combination gets its own directory
 OBJDIR := $(BUILD)/obj-$(MACHINE)-$(OUTPUT_DEV)-tick$(TICK_MS)
@@ -126,7 +128,7 @@ TEST_OBJ_FILES += $(OBJDIR)/test_$(TEST_NAME).o
 
 #----------------------------------------
 
-.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug phase10-advanced phase10-test
+.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug release disasm inspect test-cli test-gui test-legacy test-block test-vm test-release test-debug test-all phase10-advanced phase10-test
 
 default: $(BUILD)/$(MACHINE).bin
 
@@ -185,7 +187,47 @@ debug: $(BUILD)/$(ELF_NAME)
 	@echo "Ctrl-Q C for QEMU console, then quit to exit"
 	$(QEMU) -s -S -kernel $<
 
-release: clean $(BUILD)/$(MACHINE).bin
+release:
+	$(MAKE) RELEASE=1 build/$(PROFILE)-release/$(MACHINE).elf build/$(PROFILE)-release/$(MACHINE).bin
+
+disasm: $(BUILD)/$(MACHINE).elf
+	$(TOOL)-objdump -d $<
+
+inspect: $(BUILD)/$(MACHINE).elf
+	python3 tests/phase11_inspect.py --elf $< --profile $(if $(filter legacy,$(PROFILE)),legacy,primary) --tool $(TOOL)-
+
+test-cli:
+	$(MAKE) test TEST_TIMEOUT=20
+
+test-gui:
+	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
+	$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC)
+	$(MAKE) test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20
+	python3 tests/phase8_qmp.py
+	python3 tests/phase9_qmp.py
+	python3 tests/phase11_gui_stress.py
+
+test-legacy:
+	$(MAKE) test PROFILE=legacy TEST_TIMEOUT=20
+
+test-block: build/rv32ima/phase11-disposable.img
+	$(MAKE) test TESTS=phase5_block BLOCK_IMAGE=$< TEST_TIMEOUT=20
+
+build/rv32ima/phase11-disposable.img:
+	mkdir -p build/rv32ima
+	truncate -s 1048576 $@
+
+test-vm: phase10-test
+
+test-release:
+	$(MAKE) -s RELEASE=1 OUTPUT_DEV=2 build/rv32ima-release/virt-serial.elf
+	python3 tests/phase11_release_boot.py
+
+test-debug:
+	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
+	python3 tests/phase11_debug_stub.py
+
+test-all: test-cli test-legacy test-block test-gui test-vm test-release test-debug
 
 # Builds and runs every test from $(TESTS) in QEMU; fails on the first failing test.
 # Run a subset with `make test TESTS="math64 string"`.
@@ -197,8 +239,8 @@ test:
 	done
 	@echo "All tests passed: $(TESTS)"
 
-gdb:
-	gdb -ex 'target remote localhost:1234' $(BUILD)/$(ELF_NAME)
+gdb: $(BUILD)/$(ELF_NAME)
+	$(GDB) -ex 'set architecture riscv:rv32' -ex 'target remote localhost:1234' $(BUILD)/$(ELF_NAME)
 
 # Independent M/S/Sv32 profile; the default desktop and legacy kernels retain
 # their existing boot and trap paths. Every supported hart count boots in QEMU.
