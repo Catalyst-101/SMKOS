@@ -264,8 +264,16 @@ fn handle_timer
     .set SYSTEM_TIMER_INTERVAL, (CPU_FREQUENCY * SCHED_TICK_MS) / 1000
     irq_stack_alloc
 
+.if RV32I_PROFILE == 1
+    csrr a0, mepc                     # interrupted User PC at handler entry
+    call phase9_note_timer
+.endif
+
     li a0, SYSTEM_TIMER_INTERVAL
     call _set_mtimecmp                 # set the next tick
+.if RV32I_PROFILE == 1
+    call phase9_note_timer_ack         # timer comparator rearmed
+.endif
 
     la t0, timer_tick_count
     lw t1, (t0)
@@ -277,8 +285,6 @@ fn handle_timer
 .endif
 
 .if RV32I_PROFILE == 1
-    csrr a0, mepc                     # trace interrupted PC before frame switch
-    call phase9_note_timer             # bounded single-hart event append
     addi a0, sp, 12                    # x0 base of the interrupted frame
     call scheduler_tick                # may replace frame with next task
     beqz a0, 1f
@@ -291,6 +297,7 @@ fn handle_timer
     lw a0, 20(sp)                      # pre-scheduler shared stack check
     call check_stack_ptr
 2:
+    call phase9_note_timer_return      # immediately before trap-frame restore
 .else
     csrrw sp, mscratch, sp
     call check_stack
@@ -313,6 +320,13 @@ fn handle_ext_irq
     call plic_get_source_id            # load ext IRQ number
     beqz a0, 4f                        # no claim means no completion or stack pop
     push a0, 8                         # save it on the stack otherwise
+
+.if RV32I_PROFILE == 1
+    csrr a1, mepc
+    call phase9_note_external          # claimed source and interrupted PC
+    pop a0, 8                          # restore source for vector dispatch
+    push a0, 8
+.endif
 
     la t0, external_irq_count
     lw t1, (t0)
@@ -343,13 +357,12 @@ fn handle_ext_irq
     pop a0, 8                          # retrieve IRQ id
     call plic_complete                 # and mark processing as complete
 .if RV32I_PROFILE == 1
-    pop a0, 8                          # completed PLIC source
-    csrr a1, mepc
-    call phase9_note_external
+    call phase9_note_external_ack      # PLIC completion was issued
 .endif
 4:
 .if RV32I_PROFILE == 1
     call scheduler_external_event      # wake a task waiting for external input
+    call phase9_note_external_return
 .endif
     irq_stack_free
     mret

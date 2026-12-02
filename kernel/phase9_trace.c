@@ -9,19 +9,35 @@ extern char __kernel_image_end[];
 static P9TraceEvent events[16] __attribute__((section(".kernel_private")));
 static u32 trace_next __attribute__((section(".kernel_private")));
 static u32 trace_total __attribute__((section(".kernel_private")));
-static void append(u32 kind,u32 source,u32 task,u32 pc)
+static u32 timer_slot __attribute__((section(".kernel_private")));
+static u32 external_slot __attribute__((section(".kernel_private")));
+static u32 external_pending __attribute__((section(".kernel_private")));
+static u32 cycle_low(void)
+{u32 value;__asm__ volatile("csrr %0, mcycle":"=r"(value));return value;}
+static u32 append(u32 kind,u32 source,u32 task,u32 pc)
 {
-    P9TraceEvent *event=&events[trace_next];
+    u32 slot=trace_next;P9TraceEvent *event=&events[slot];
     event->tick=scheduler_get_ticks();event->kind=kind;
     event->source=source;event->task=task;event->pc=pc;
+    event->entry_cycle=cycle_low();event->ack_cycle=0U;
+    event->return_cycle=0U;
     trace_next=(trace_next+1U)%16U;++trace_total;
+    return slot;
 }
 void phase9_note_timer(u32 pc)
-{append(P9_EVENT_TIMER,7U,scheduler_get_current(),pc);}
+{timer_slot=append(P9_EVENT_TIMER,7U,scheduler_get_current(),pc);}
+void phase9_note_timer_ack(void)
+{events[timer_slot].ack_cycle=cycle_low();}
+void phase9_note_timer_return(void)
+{events[timer_slot].return_cycle=cycle_low();}
 void phase9_note_external(u32 source,u32 pc)
-{append(P9_EVENT_EXTERNAL,source,scheduler_get_current(),pc);}
+{external_slot=append(P9_EVENT_EXTERNAL,source,scheduler_get_current(),pc);external_pending=1U;}
+void phase9_note_external_ack(void)
+{if(external_pending)events[external_slot].ack_cycle=cycle_low();}
+void phase9_note_external_return(void)
+{if(external_pending){events[external_slot].return_cycle=cycle_low();external_pending=0U;}}
 void phase9_note_switch(u32 old_task,u32 new_task,u32 pc)
-{append(P9_EVENT_SWITCH,old_task,new_task,pc);}
+{(void)append(P9_EVENT_SWITCH,old_task,new_task,pc);}
 void phase9_ecall(u32 *frame)
 {
     u32 service=frame[15],address=frame[10];frame[32]+=4U;frame[15]=0;
@@ -37,11 +53,15 @@ void phase9_ecall(u32 *frame)
     out->count=count;out->total=trace_total;
     u32 first=trace_total<16U?0U:trace_next;
     for(u32 i=0;i<count;++i)out->event[i]=events[(first+i)%16U];
-    for(u32 i=count;i<16U;++i){P9TraceEvent blank={0,0,0,0,0};out->event[i]=blank;}
+    for(u32 i=count;i<16U;++i){P9TraceEvent blank={0,0,0,0,0,0,0,0};out->event[i]=blank;}
 }
 #else
 void phase9_note_timer(u32 pc){(void)pc;}
+void phase9_note_timer_ack(void){}
+void phase9_note_timer_return(void){}
 void phase9_note_external(u32 source,u32 pc){(void)source;(void)pc;}
+void phase9_note_external_ack(void){}
+void phase9_note_external_return(void){}
 void phase9_note_switch(u32 old_task,u32 new_task,u32 pc)
 {(void)old_task;(void)new_task;(void)pc;}
 void phase9_ecall(u32 *frame){(void)frame;}

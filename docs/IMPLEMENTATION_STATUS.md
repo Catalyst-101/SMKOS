@@ -1,8 +1,7 @@
 # SMKOS implementation status
 
-Updated 2026-12-02. Phases 1-8 are complete for their documented scope on
-the primary single-hart QEMU `virt` profile. Phase 9 has a working native
-Architecture Lab foundation; its remaining scope is documented below.
+Updated 2026-12-02. Phases 1-9 are complete for their documented bounded
+scope on the primary single-hart QEMU `virt` profile.
 Phases 10-12 remain future work.
 This turn's changes are uncommitted.
 
@@ -81,7 +80,8 @@ scrollback. The Architecture Lab starts in Phase 9. See
 Phase 9 adds the native `arch-lab` TAR app and an eighth GUI Architecture Lab
 view. It implements RV32 instruction encoding/decoding, native ALU demos,
 safe register/memory/counter snapshots, a bounded real interrupt/task-switch
-trace, and educational pipeline/cache/branch/datapath models. Build-time GNU
+trace with handler entry/acknowledgment/return timestamps, and educational
+pipeline/cache/branch/multicycle-datapath/heap models. Build-time GNU
 compiler disassembly is packaged into the guest app. Model values are labeled
 as simulations; guest counters are labeled as QEMU measurements. See
 [Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
@@ -103,6 +103,34 @@ All new work remains uncommitted. Commands used the WSL native test copy,
   ALU, representation, datapath, pipeline, hazards, prediction, cache,
   allocation, synchronization, counters, trace, memory and compiler output,
   then opened and interacted with the GUI lab.
+
+Phase 9 continuation on 2026-12-02 added bounded editable pipeline programs,
+byte/halfword memory simulation with alignment checks, shared-memory
+structural hazards, two-bit branch prediction integrated with speculative
+fetch, GUI model registers and safe memory snapshots, Q16.16/IEEE-754 field
+views, configurable cache policies/workloads, bounded performance calculators
+and benchmark families, and a real switch-event timeline. The final
+`make test TEST_TIMEOUT=12` passed 22 primary suites and 439 assertions,
+including 81 Phase 9 assertions. The legacy suite passed 9 suites and 140
+assertions; `phase7_gpu` passed 13. GNU encoding comparison verified 13
+instructions. Both `phase8_qmp.py` and `phase9_qmp.py` passed after the
+changes, including custom-program and safe-memory GUI interactions.
+
+Phase 9 completion on 2026-12-02 added explicit five-phase single-instruction
+datapath execution, simulated cache block bytes and a 1 KiB backing store,
+interactive GUI branch/allocator/performance/datapath views, first-fit heap
+split/coalesce simulation beside real page controls, grouped memory values,
+frequency/period calculations, and actual IRQ entry/acknowledgment/return
+counter snapshots. The final `make test TEST_TIMEOUT=12` passed 22 primary
+suites, including 112 Phase 9 assertions (470 assertions total); the legacy
+suite passed 9 suites and 140 assertions. `make -C apps disc`, both
+`phase8_qmp.py` and `phase9_qmp.py`, and `phase9_encoding.py` passed; the
+encoding check covered 13 GNU assembler references. `readelf -h -A` showed
+ELF32 RISC-V, 16-byte stack alignment, and RV32IMA/Zicsr/Zifencei attributes;
+`objdump -d --disassemble=handle_ext_irq` showed native `csrr`, PLIC
+completion, Phase 9 note calls, and `mret`. The Phase 7 GPU regression suite
+also passed 13 checks in the final completion pass. All work remains
+uncommitted.
 
 ## Phase 8 verification on 2026-12-01
 
@@ -271,9 +299,13 @@ bounded command subset; the serial shell remains the full interface. File
 Manager shows the TAR archive and flat disk as two root volumes; no directory
 hierarchy exists. The graphics font is ASCII only; selection, clipboard,
 dynamic display modes, and persistent theme/accent settings are not implemented.
-The Architecture Lab is now accessible but its remaining Phase 9 topics are
-listed in [Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
+The Phase 9 lab is bounded: its simulated pipeline accepts up to 12 words and
+200 cycles, its heap simulation has 256 bytes, its cache backing store has
+1 KiB, and its event trace retains 16 records. The GUI shows a fixed cache
+geometry; the serial lab exposes configurable geometry. These bounds and the
+QEMU measurement limits are detailed in
+[Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
 
-The exact next task is to finish Phase 9's editable pipeline sequences and
-broader execution/hazard modes, then extend the GUI to expose register,
-memory, allocator, branch, and performance labs before Phase 10.
+The exact next task is Phase 10's isolated multi-hart investigation: establish
+one-, two-, and four-hart boot baselines and per-hart trap/stack design without
+changing the working single-hart profile.

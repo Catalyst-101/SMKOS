@@ -62,8 +62,9 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Live system monitor | Phase 8 implementation | Scheduler, memory, hardware ECALL snapshots in desktop worker | Real QEMU kernel/task statistics, not simulated cycles |
 | Graphical file and editor I/O | Phase 8 implementation | QMP File Manager create and Text Editor save; serial shell verified stored content | Real guest VirtIO filesystem, flat storage limit |
 | Concurrent GUI and guest tasks | Phase 8 implementation | QMP desktop remained visible while two independent ELF tasks ran | Real single-hart scheduling; desktop consumes one worker slot |
-| Instruction encoder/decoder | Phase 9 foundation | `phase9_model.c`, 59 Phase 9 assertions, GNU assembler/objdump comparison | Guest educational computation, real encoding reference |
-| Pipeline and datapath models | Phase 9 foundation | Six-instruction guest model, load-use stall, forwarding and branch-flush assertions; native/GUI lab | Educational simulation, not QEMU pipeline |
-| Cache and branch predictor models | Phase 9 foundation | Configurable guest cache and one/two-bit predictors; hit/eviction/prediction assertions | Educational simulation, not QEMU cache or predictor |
-| Bounded IRQ and task switch trace | Phase 9 foundation | `phase9_trace.c` records real timer/external/switch events; validated User Mode snapshot | Real guest events, 16-entry ring |
-| C-to-RISC-V compiler listing | Phase 9 foundation | GNU RV32 object disassembled at build and embedded in `arch-lab` | Actual compiler output, guest viewer |
+| Instruction encoder/decoder | Phase 9 implementation | `phase9_model.c`, 112 Phase 9 assertions across the lab, GNU assembler/objdump comparison | Guest educational computation, real encoding reference |
+| Pipeline and datapath models | Phase 9 implementation | Editable 12-word guest pipeline plus explicit IF/ID/EX/MEM/WB single-instruction datapath; byte/halfword memory, load-use stalls, forwarding, structural conflicts and branch prediction | Educational simulation, not QEMU pipeline |
+| Cache and branch predictor models | Phase 9 implementation | Configurable cache with block bytes/backing store, replacement/write policies; interactive predictors with target table and accuracy | Educational simulation, not QEMU cache or predictor |
+| Heap and page laboratory | Phase 9 implementation | First-fit split/coalesce model in guest, separate actual task-owned page allocation and kernel fragmentation telemetry | Simulated heap beside real guest allocator |
+| Bounded IRQ and task switch trace | Phase 9 implementation | `phase9_trace.c` records real timer/external/switch events and IRQ entry/ack/return cycle snapshots; validated User Mode copy | Real QEMU guest events, 16-entry ring |
+| C-to-RISC-V compiler listing | Phase 9 implementation | GNU RV32 object disassembled at build and embedded in `arch-lab` | Actual compiler output, guest viewer |
