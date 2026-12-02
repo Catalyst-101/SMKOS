@@ -47,10 +47,11 @@ make run-gui OUTPUT_DEV=2 DRIVE=apps/disc.tar \
   TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
 ```
 
-In the serial prompt, enter `gui`. A QEMU window shows the guest-generated
-graphic. Enter `gui watch`, focus the QEMU window, move the mouse, click,
-scroll, and type; events print on serial and the software cursor moves.
-Press Esc in the QEMU window to return to the prompt, then `shutdown`.
+With Phase 8 installed, the desktop opens automatically in the QEMU window.
+The serial `gui` command reports its status. Focus the QEMU window to use
+the mouse and keyboard; enter `shutdown` at the serial prompt to exit.
+The earlier Phase 7 `gui`/`gui watch` diagnostic remains available in a
+custom kernel that does not start the Phase 8 desktop task.
 
 The terminal-only launch is:
 

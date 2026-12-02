@@ -17,6 +17,29 @@ The constants used below (`SYSFN_*`, `ERR_*`, `CFG_*`, `DEV_*`) are defined in
 The test in [`tests/test_syscall.c`](../tests/test_syscall.c) exercises the interface
 described here (`make run TEST_NAME=syscall`).
 
+## Phase 8 desktop services (main RV32IMA profile)
+
+The desktop is a scheduled User Mode task. The shell task registers its ID
+through service 139 after checking GPU availability. Services 136-138 and
+140 require that registered task ID; the kernel clears registration on task
+exit. Service 141 is read-only status. See [Phase 8 desktop](PHASE8_DESKTOP.md).
+
+| `a5` | Service | Input | Result |
+|---|---|---|---|
+| 136 | render desktop | `a0=P8DesktopState*` | validates/copies state, draws and presents |
+| 137 | begin shell capture | none | clears a 512-byte capture buffer for the desktop task |
+| 138 | read shell capture | `a0=512-byte writable buffer` | output copied; `a0=used bytes` |
+| 139 | bind desktop task | `a0=task ID` | shell task only |
+| 140 | power | `a0=0` shutdown, `1` reboot | desktop task only |
+| 141 | desktop status | none | `a0=active desktop task ID`, or zero |
+
+`phase8_capture_legacy` mirrors only validated legacy print-character and
+print-string calls from the registered desktop task. It does not redirect or
+suppress serial output. Render input must fit accessible User Mode RAM;
+text fields are bounded and terminated before drawing.
+`P6SyscallStats.by_service` now has entries through service 141; private
+service failures and guarded legacy rejections contribute to its error count.
+
 ## Phase 7 display and input services (main RV32IMA profile)
 
 `headers/phase7.h` defines the following private User Mode ECALLs. They use

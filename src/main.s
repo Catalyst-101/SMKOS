@@ -25,6 +25,7 @@ fn main
 .if RV32I_PROFILE == 1
     la a0, __stack_top
     call scheduler_start
+    call phase8_autostart               # managed desktop task when GPU exists
 .endif
     call shell_init
     stack_free

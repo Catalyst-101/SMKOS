@@ -19,7 +19,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -168,15 +168,17 @@ ifdef BLOCK_IMAGE
 GUI_BLOCK := -drive file=$(BLOCK_IMAGE),format=raw,if=none,id=smkosblk -device virtio-blk-device,drive=smkosblk
 endif
 run-cli:
-	$(MAKE) run OUTPUT_DEV=2
+	$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
+	$(QEMU) -kernel $(BUILD)/$(MACHINE)-serial.elf
 
-run-gui: $(BUILD)/$(MACHINE).elf
+run-gui:
+	$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
 	qemu-system-riscv32 -machine virt -bios none -cpu rv32,pmp=true,$(QEMU_EXTENSIONS) \
 	  -m 64 -smp 1 -serial mon:stdio -display gtk \
 	  -global virtio-mmio.force-legacy=false \
 	  -device virtio-gpu-device -device virtio-keyboard-device \
 	  -device virtio-tablet-device $(GUI_PFLASH) $(GUI_BLOCK) \
-	  -kernel $<
+	  -kernel $(BUILD)/$(MACHINE)-serial.elf
 
 debug: $(BUILD)/$(ELF_NAME)
 	@echo "Ctrl-Q C for QEMU console, then quit to exit"
