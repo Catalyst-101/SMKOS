@@ -116,6 +116,8 @@ void phase8_ecall(u32 *frame)
         snapshot.file_preview[95]=0; snapshot.calculator_input[47]=0;
         snapshot.calculator_result[47]=0; snapshot.editor[255]=0;
         snapshot.lab_input[15]=0; snapshot.lab_instruction[23]=0;
+        snapshot.lab_model_input[15]=0;snapshot.lab_memory_input[15]=0;
+        snapshot.lab_memory_ascii[16]=0;
         for(u32 i=0;i<5U;++i)snapshot.lab_stages[i][11]=0;
         for(u32 i=0;i<4U;++i)snapshot.lab_trace_lines[i][47]=0;
         snapshot.status[47]=0;

@@ -43,9 +43,23 @@ def main():
                         ("archlab encode beq 1 2 -4","ENCODED: 0xfe208ee3"),
                         ("archlab alu 5 3","LIVE RV32 add=0x00000008"),
                         ("archlab bits 0xff","zeroextend8=0x000000ff"),
+                        ("archlab bits 0x3fc00000","IEEE-754 binary32 fields:"),
                         ("archlab pipeline","SIMULATED retired=6"),
+                        ("archlab pipeline forward 0x00500093,0x00300113,0x002081b3","x3=8 x5=0"),
+                        ("archlab pipeline structural 0x00002083,0x00100113,0x00200193,0x00300213,0x00400293,0x00500313,0x00600393","hazard mode=structural"),
+                        ("archlab pipeline predict 0x00300093,0xfff08093,0xfe009ee3,0x00700113","predictions=3"),
                         ("archlab cache","SIMULATED hits="),
                         ("archlab cache 64 16 2 fifo","capacity=64 block=16 ways=2"),
+                        ("archlab cache 64 16 2 lru wt noalloc repeat","write-through/no-write-allocate"),
+                        ("archlab calc cpi 200 400","SIMULATED CPI=2.00"),
+                        ("archlab calc amdahl 80 4","SIMULATED Amdahl speedup=2.50"),
+                        ("archlab calc amat 1 25 10","SIMULATED AMAT cycles=3.50"),
+                        ("archlab calc freq 10","SIMULATED frequency MHz=100.00"),
+                        ("archlab calc period 100","SIMULATED clock period ns=10.00"),
+                        ("archlab bench arithmetic","LIVE QEMU guest benchmark arithmetic"),
+                        ("archlab bench random","LIVE QEMU guest benchmark random"),
+                        ("archlab bench syscalls","LIVE QEMU guest benchmark syscalls"),
+                        ("archlab bench context","LIVE QEMU guest benchmark context"),
                         ("archlab hazards","SIMULATED RAW and load-use hazards"),
                         ("archlab branch","SIMULATED branch predictor"),
                         ("archlab datapath 0x002081b3","SIMULATED datapath for add"),
@@ -73,7 +87,7 @@ def main():
                     time.sleep(.15)
                     cache=screenshot(sock,ppm)
                     if cache==stepped:raise RuntimeError("cache tab did not open")
-                    pointer(sock,214,322,True);pointer(sock,214,322,False)
+                    pointer(sock,214,392,True);pointer(sock,214,392,False)
                     time.sleep(.15)
                     if screenshot(sock,ppm)==cache:
                         raise RuntimeError("cache workload did not update GUI")
@@ -81,9 +95,64 @@ def main():
                     for _ in range(10):key(sock,"backspace")
                     for letter in ("0","x","0","0","2","0","8","1","b","3","ret"):
                         key(sock,letter)
-                    pointer(sock,452,158,True);pointer(sock,452,158,False)
+                    coded=screenshot(sock,ppm)
+                    pointer(sock,329,368,True);pointer(sock,329,368,False)
+                    time.sleep(.12)
+                    cleared=screenshot(sock,ppm)
+                    if cleared==coded:raise RuntimeError("GUI program clear did not update")
+                    pointer(sock,224,368,True);pointer(sock,224,368,False)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==cleared:
+                        raise RuntimeError("GUI instruction add did not update")
+                    pointer(sock,204,158,True);pointer(sock,204,158,False)
+                    pointer(sock,302,404,True);pointer(sock,302,404,False)
+                    pointer(sock,482,158,True);pointer(sock,482,158,False)
+                    before_model=screenshot(sock,ppm)
+                    for _ in range(10):key(sock,"backspace")
+                    for letter in ("4","2","ret"):key(sock,letter)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==before_model:
+                        raise RuntimeError("GUI editable register did not update")
+                    pointer(sock,550,158,True);pointer(sock,550,158,False)
+                    before_memory=screenshot(sock,ppm)
+                    pointer(sock,393,268,True);pointer(sock,393,268,False)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==before_memory:
+                        raise RuntimeError("GUI safe memory snapshot did not update")
+                    pointer(sock,420,158,True);pointer(sock,420,158,False)
                     time.sleep(.2)
-                    print("GUI Architecture Lab pipeline, cache, encoding, live tabs passed")
+                    pointer(sock,535,435,True);pointer(sock,535,435,False)
+                    time.sleep(.12)
+                    branch_view=screenshot(sock,ppm)
+                    pointer(sock,224,368,True);pointer(sock,224,368,False)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==branch_view:
+                        raise RuntimeError("branch predictor controls did not update GUI")
+                    pointer(sock,305,409,True);pointer(sock,305,409,False)
+                    time.sleep(.12)
+                    allocation_view=screenshot(sock,ppm)
+                    pointer(sock,226,373,True);pointer(sock,226,373,False)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==allocation_view:
+                        raise RuntimeError("page allocation did not update GUI")
+                    pointer(sock,342,373,True);pointer(sock,342,373,False)
+                    pointer(sock,429,373,True);pointer(sock,429,373,False)
+                    pointer(sock,529,373,True);pointer(sock,529,373,False)
+                    pointer(sock,395,409,True);pointer(sock,395,409,False)
+                    time.sleep(.12)
+                    performance_view=screenshot(sock,ppm)
+                    pointer(sock,225,352,True);pointer(sock,225,352,False)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==performance_view:
+                        raise RuntimeError("performance sample did not update GUI")
+                    pointer(sock,485,409,True);pointer(sock,485,409,False)
+                    time.sleep(.12)
+                    datapath_view=screenshot(sock,ppm)
+                    pointer(sock,225,352,True);pointer(sock,225,352,False)
+                    time.sleep(.12)
+                    if screenshot(sock,ppm)==datapath_view:
+                        raise RuntimeError("datapath step did not update GUI")
+                    print("GUI Architecture Lab pipeline, cache contents, code, registers, memory, live, branch, allocation, performance and datapath views passed")
                     proc.stdin.write(b"shutdown\n");proc.stdin.flush()
                     if proc.wait(timeout=4)!=0:raise RuntimeError("shutdown failed")
             finally:

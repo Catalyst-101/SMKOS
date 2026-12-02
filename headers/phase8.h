@@ -33,11 +33,28 @@ typedef struct {
     char calculator_result[48];
     char editor[256];
     u32 lab_page, lab_cycle, lab_retired, lab_stalls, lab_forwards, lab_flushes;
+    u32 lab_program_count, lab_mode, lab_faults, lab_structural;
+    u32 lab_predictions, lab_prediction_misses;
     u32 lab_reg5, lab_cache_hits, lab_cache_misses, lab_cache_evictions;
     u32 lab_mcycle, lab_minstret, lab_word, lab_decode_valid;
     char lab_input[16], lab_stages[5][12], lab_instruction[24];
     u32 lab_trace_count;
     char lab_trace_lines[4][48];
+    u32 lab_timeline_count, lab_timeline_task[16], lab_timeline_span[16];
+    u32 lab_register_index, lab_model_value, lab_live_registers[32];
+    u32 lab_saved_pc, lab_memory_address, lab_memory_valid;
+    u32 lab_app_start, lab_heap_start, lab_private_start, lab_stack_sp;
+    char lab_model_input[16], lab_memory_input[16], lab_memory_ascii[17];
+    u8 lab_memory_bytes[16];
+    char lab_cache_lines[4][48];
+    u32 lab_branch_mode, lab_branch_correct, lab_branch_total, lab_branch_penalty;
+    u32 lab_branch_target, lab_branch_last;
+    u32 lab_page_free, lab_page_total, lab_frag_bytes, lab_largest_free;
+    u32 lab_alloc_page, lab_perf_delta_cycles, lab_perf_delta_inst;
+    u32 lab_perf_sample, lab_datapath_phase, lab_datapath_value;
+    u32 lab_datapath_fault, lab_datapath_pc;
+    u32 lab_heap_sim_frag, lab_heap_sim_splits, lab_heap_sim_merges;
+    char lab_heap_sim_lines[2][48];
     char status[48];
 } P8DesktopState;
 
