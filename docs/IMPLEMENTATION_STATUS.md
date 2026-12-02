@@ -3,7 +3,9 @@
 Updated 2026-12-02. Phases 1-9 are complete for their documented bounded
 scope on the primary single-hart QEMU `virt` profile. Phase 10 has a separate
 working advanced RV32 profile for Supervisor Mode, Sv32, and up to four harts.
-Phases 11-12 remain future work.
+Phase 11's regression, debugger-stub, ELF-inspection, stress, and release
+workflow is complete within the bounded checks described below. Phase 12
+comprehensive documentation has not started, as requested.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -98,6 +100,52 @@ Supervisor software interrupt acknowledgments. A guest page-walk display and
 explicitly simulated TLB example explain translation without claiming QEMU
 internal TLB measurements. The normal desktop and legacy profile remain
 unchanged. See [Phase 10 advanced profile](PHASE10_ADVANCED.md).
+
+Phase 11 adds separate CLI, GUI, legacy, disposable-block, advanced VM,
+release-boot, and QEMU debugger-stub test targets, plus one combined target.
+The new guest stress suite checks bounded task turnover, page exhaustion and
+recovery, IPC queue saturation, and syscall accounting. GUI/QMP stress checks
+disk file turnover, window opens and closes, rapid keyboard input, and a short
+soak. An ELF inspector verifies native profile attributes and disassembly.
+Release artifacts now have a separate build directory, and a native Assembly
+`memmove` implements the standard freestanding ABI required by optimized C.
+The original upstream `memcpy` implementation and attribution remain intact.
+See [Phase 11 debugging and regression](PHASE11_DEBUGGING.md).
+
+## Phase 11 verification on 2026-12-02
+
+Commands used the Linux-native WSL test copy with
+`TOOL=riscv64-unknown-elf` and `CC=riscv64-unknown-elf-gcc`. All listed
+changes are uncommitted.
+
+- `make test-all`: passed end to end. The primary CLI run passed 24 suites and
+  492 assertions; the legacy run passed nine suites and 140 assertions. The
+  disposable block suite passed 13 assertions, and the GPU suite passed 13.
+  Phase 8 and 9 QMP GUI runs passed. The Phase 11 GUI stress run passed eight
+  disk create/remove cycles, 12 lab window open/close cycles, 80 rapid keys,
+  and an eight-second desktop soak. The advanced QEMU 1-, 2-, and 4-hart
+  runs, optimized ELF serial boot, and debugger-stub test also passed.
+- `make test PROFILE=legacy TESTS=phase11_memmove`: nine additional RV32E
+  assertions passed. `objdump -d --disassemble=memmove` on that test ELF
+  showed native RV32 instructions, including both copy directions.
+- `make inspect`, `make inspect PROFILE=legacy`, and the inspector on
+  `advanced/build/phase10-h4.elf` and `build/rv32ima-release/virt.elf`:
+  ELF32 RISC-V headers, architecture/ABI attributes, entry, sections,
+  symbols, native disassembly, and no dynamic runtime checks passed.
+- `make release`: optimized ELF and raw image built in the separate release
+  directory. A first optimized link exposed an undefined `memmove`; the new
+  native implementation fixed it, and the release boot passed afterward.
+  The default raw image was 162,912 bytes and the release raw image was
+  96,800 bytes, 40.6% smaller. No runtime speed improvement is claimed.
+- `make test-debug`: QEMU halted at boot and its GDB remote stub returned
+  RV32 registers, entry memory, and a breakpoint stop at `_start`.
+  `gdb-multiarch` was unavailable in the verification WSL environment, so
+  an interactive GDB session was not executed. `git diff --check` passed.
+
+This Phase 11 work verifies bounded workloads and a short soak; it does not
+prove indefinite uptime, exhaustive fault injection, or cycle-accurate speed.
+The raw release `.bin` was built but only the release `.elf` was booted through
+QEMU's `-kernel` path.
 
 ## Phase 10 verification on 2026-12-02
 
@@ -345,6 +393,5 @@ static User spaces, 16 cooperative jobs, and no general S-mode ELF loader,
 preemptive process scheduler, or desktop. These boundaries are detailed in
 [Phase 10 advanced profile](PHASE10_ADVANCED.md).
 
-The exact next task is Phase 11's reproducible debugging and stress-test
-workflow: add GDB breakpoint instructions and independent resource-exhaustion
-tests for the default and advanced profiles before changing kernel behavior.
+The exact next task is Phase 12 comprehensive documentation and diagrams,
+when requested. No Phase 12 work was started in this turn.
