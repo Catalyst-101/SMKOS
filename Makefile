@@ -19,7 +19,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8 phase9
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif

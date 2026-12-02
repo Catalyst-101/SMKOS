@@ -1,7 +1,9 @@
 # SMKOS implementation status
 
-Updated 2026-12-01. Phases 1-8 are complete for their documented scope on
-the primary single-hart QEMU `virt` profile. Phases 9-12 remain future work.
+Updated 2026-12-02. Phases 1-8 are complete for their documented scope on
+the primary single-hart QEMU `virt` profile. Phase 9 has a working native
+Architecture Lab foundation; its remaining scope is documented below.
+Phases 10-12 remain future work.
 This turn's changes are uncommitted.
 
 ## Origin and profiles
@@ -73,8 +75,34 @@ The desktop is one scheduled User Mode task; the serial shell remains a
 separate live task. The graphical terminal calls the actual native shell
 dispatcher for a safe subset of commands and mirrors its serial output into
 the window. The terminal has eight-command Up/Down history and 32-line wheel
-scrollback. The complete Architecture Lab is a Phase 9 dependency. See
+scrollback. The Architecture Lab starts in Phase 9. See
 [Phase 8 desktop](PHASE8_DESKTOP.md).
+
+Phase 9 adds the native `arch-lab` TAR app and an eighth GUI Architecture Lab
+view. It implements RV32 instruction encoding/decoding, native ALU demos,
+safe register/memory/counter snapshots, a bounded real interrupt/task-switch
+trace, and educational pipeline/cache/branch/datapath models. Build-time GNU
+compiler disassembly is packaged into the guest app. Model values are labeled
+as simulations; guest counters are labeled as QEMU measurements. See
+[Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
+
+## Phase 9 verification on 2026-12-02
+
+All new work remains uncommitted. Commands used the WSL native test copy,
+`TOOL=riscv64-unknown-elf`, and `CC=riscv64-unknown-elf-gcc`.
+
+- `make test TEST_TIMEOUT=12`: 22 primary-profile suites, 423 assertions
+  passed, including 65 Phase 9 model/trace assertions.
+- `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
+- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`: 13 passed.
+- `python3 tests/phase9_encoding.py`: 13 GNU assembler/objdump instructions
+  checked against the reference encodings.
+- `make -C apps disc` packaged `arch-lab` and generated the C compiler
+  listing from an actual RV32 object. `python3 tests/phase9_qmp.py` booted
+  QEMU with GPU/input/TAR, ran native lab commands for decoding, encoding,
+  ALU, representation, datapath, pipeline, hazards, prediction, cache,
+  allocation, synchronization, counters, trace, memory and compiler output,
+  then opened and interacted with the GUI lab.
 
 ## Phase 8 verification on 2026-12-01
 
@@ -243,8 +271,9 @@ bounded command subset; the serial shell remains the full interface. File
 Manager shows the TAR archive and flat disk as two root volumes; no directory
 hierarchy exists. The graphics font is ASCII only; selection, clipboard,
 dynamic display modes, and persistent theme/accent settings are not implemented.
-The Phase 9 comprehensive Architecture Lab remains future work.
+The Architecture Lab is now accessible but its remaining Phase 9 topics are
+listed in [Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md).
 
-The exact next task is Phase 9: implement the native Architecture Lab with
-measured CSR/task/device state clearly separated from educational pipeline,
-cache, and branch-prediction simulations.
+The exact next task is to finish Phase 9's editable pipeline sequences and
+broader execution/hazard modes, then extend the GUI to expose register,
+memory, allocator, branch, and performance labs before Phase 10.

@@ -13,7 +13,7 @@
 #define P8_FILES 8U
 
 enum { P8_TERMINAL=1, P8_MONITOR, P8_FILES_APP, P8_CALCULATOR,
-       P8_EDITOR, P8_CLOCK, P8_SETTINGS };
+       P8_EDITOR, P8_CLOCK, P8_SETTINGS, P8_ARCH_LAB };
 typedef struct { u32 app, x, y, width, height, minimized, z; } P8Window;
 typedef struct {
     u32 theme, accent_choice, cursor_x, cursor_y, launcher, power_menu, focused;
@@ -32,6 +32,12 @@ typedef struct {
     char calculator_input[48];
     char calculator_result[48];
     char editor[256];
+    u32 lab_page, lab_cycle, lab_retired, lab_stalls, lab_forwards, lab_flushes;
+    u32 lab_reg5, lab_cache_hits, lab_cache_misses, lab_cache_evictions;
+    u32 lab_mcycle, lab_minstret, lab_word, lab_decode_valid;
+    char lab_input[16], lab_stages[5][12], lab_instruction[24];
+    u32 lab_trace_count;
+    char lab_trace_lines[4][48];
     char status[48];
 } P8DesktopState;
 

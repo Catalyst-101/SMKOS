@@ -75,7 +75,7 @@ void phase8_boot_splash(void)
     p8_gfx_fill(0,0,640,8,0xc4f82a);
     p8_gfx_text(150,155,"SMKOS",0xf4f6f0,0);
     p8_gfx_text(150,180,"RISC-V  RV32IMA",0xc4f82a,0);
-    p8_gfx_text(150,214,"VERSION 0-8",0xa1ada3,0);
+    p8_gfx_text(150,214,"VERSION 0-9",0xa1ada3,0);
     p8_gfx_text(150,259,"KERNEL INITIALIZED",0xf4f6f0,0);
     p8_gfx_text(150,275,"GPU READY",0x60a5fa,0);
     p8_gfx_text(150,291,phase7_keyboard_ready() ?
@@ -115,6 +115,9 @@ void phase8_ecall(u32 *frame)
         for (u32 i=0;i<P8_FILES;++i) snapshot.files[i][19]=0;
         snapshot.file_preview[95]=0; snapshot.calculator_input[47]=0;
         snapshot.calculator_result[47]=0; snapshot.editor[255]=0;
+        snapshot.lab_input[15]=0; snapshot.lab_instruction[23]=0;
+        for(u32 i=0;i<5U;++i)snapshot.lab_stages[i][11]=0;
+        for(u32 i=0;i<4U;++i)snapshot.lab_trace_lines[i][47]=0;
         snapshot.status[47]=0;
         phase8_draw(&snapshot);
         if (!p7_present()) frame[15]=6;
