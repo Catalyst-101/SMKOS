@@ -93,6 +93,7 @@ Buffers must lie entirely in permitted guest RAM for the current caller.
 | 128 | kill | task ID | shell task only |
 | 129 | priority | task ID, priority 1-255 | shell task only |
 | 130 | architecture snapshot | `P6ArchInfo*` | saved user registers and current CSR/PMP/counter values |
+| 142 | Phase 9 trace | `P9Trace*` | newest 16 real timer, external IRQ and task-switch records; validated output |
 
 Mailboxes have four messages per task. `p6_send` and `p6_recv` in the user
 header accept a blocking flag; they retry on error 6 using scheduler wait/

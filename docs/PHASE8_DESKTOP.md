@@ -47,8 +47,10 @@ software cursor and routes keyboard input to the focused window.
 | Clock | RTC-derived UTC time of day, scheduler uptime, stopwatch, and timer. |
 | Settings | Changes dark/light theme, accent color, and safe scheduler policies; shows the fixed display format. |
 
-The full Architecture Lab specified for Phase 9 is pending. The existing
-native `sched-lab` remains available through the serial shell.
+The Architecture Lab now opens from the A dock icon. The native serial-shell
+`archlab` application and its remaining scope are in
+[Phase 9 Architecture Lab](PHASE9_ARCHITECTURE_LAB.md). The existing
+`sched-lab` command remains separately available.
 
 The GUI terminal accepts `help`, `date`, `uptime`, `ps`, `tasks`, `cpuinfo`,
 `meminfo`, `interrupts`, `devices`, `diskinfo`, `syscalls`, `ls`, `cat`,

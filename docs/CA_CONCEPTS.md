@@ -1,6 +1,7 @@
 # Computer Architecture coverage
 
-Status and evidence below are limited to behavior verified through Phase 8.
+Status and evidence below are limited to behavior verified through the current
+Phase 9 Architecture Lab foundation.
 "Existing upstream" is not an original SMKOS contribution. A supported ISA
 extension is not claimed as a demonstrated algorithm unless a test uses it.
 
@@ -61,4 +62,8 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Live system monitor | Phase 8 implementation | Scheduler, memory, hardware ECALL snapshots in desktop worker | Real QEMU kernel/task statistics, not simulated cycles |
 | Graphical file and editor I/O | Phase 8 implementation | QMP File Manager create and Text Editor save; serial shell verified stored content | Real guest VirtIO filesystem, flat storage limit |
 | Concurrent GUI and guest tasks | Phase 8 implementation | QMP desktop remained visible while two independent ELF tasks ran | Real single-hart scheduling; desktop consumes one worker slot |
-| Pipeline, cache, branch predictor models | Educational simulation planned | Planned native Architecture Lab in Phase 9 | No QEMU microarchitectural claims |
+| Instruction encoder/decoder | Phase 9 foundation | `phase9_model.c`, 59 Phase 9 assertions, GNU assembler/objdump comparison | Guest educational computation, real encoding reference |
+| Pipeline and datapath models | Phase 9 foundation | Six-instruction guest model, load-use stall, forwarding and branch-flush assertions; native/GUI lab | Educational simulation, not QEMU pipeline |
+| Cache and branch predictor models | Phase 9 foundation | Configurable guest cache and one/two-bit predictors; hit/eviction/prediction assertions | Educational simulation, not QEMU cache or predictor |
+| Bounded IRQ and task switch trace | Phase 9 foundation | `phase9_trace.c` records real timer/external/switch events; validated User Mode snapshot | Real guest events, 16-entry ring |
+| C-to-RISC-V compiler listing | Phase 9 foundation | GNU RV32 object disassembled at build and embedded in `arch-lab` | Actual compiler output, guest viewer |

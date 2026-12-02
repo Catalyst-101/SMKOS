@@ -4,6 +4,7 @@
 #include "io.h"
 #include "memory.h"
 #include "phase6.h"
+#include "phase9.h"
 
 #ifndef SCHED_TICK_MS
 #define SCHED_TICK_MS 16U
@@ -424,6 +425,7 @@ static void schedule(u32 *frame, u32 timer_event)
         ++tasks[next].switches;
         current_task = next;
         copy_frame(frame, tasks[next].frame);
+        phase9_note_switch(old->id, next, frame[32]);
     }
     /* We are on the ISR stack. The old U stack is no longer in use. */
     if (old->state == TERMINATED && !old->stack_released) {

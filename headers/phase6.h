@@ -26,7 +26,7 @@
 #define P6_KILL 128U
 #define P6_PRIORITY 129U
 #define P6_DIAG 130U
-#define P6_MAX_SERVICE 141U
+#define P6_MAX_SERVICE 142U
 #define P6_OPEN_CREATE 1U
 #define P6_OPEN_WRITE 2U
 #define P6_MSG_BYTES 32U
@@ -40,7 +40,7 @@ typedef struct {
     u32 pmpcfg0, pmpcfg1, pmpcfg2, pmpaddr0, pmpaddr9;
     u32 mcycle_low, mcycle_high, minstret_low, minstret_high;
 } P6ArchInfo;
-typedef struct { u32 total, errors, by_service[142]; } P6SyscallStats;
+typedef struct { u32 total, errors, by_service[143]; } P6SyscallStats;
 
 void phase6_init(void);
 void phase6_ecall(u32 *frame);

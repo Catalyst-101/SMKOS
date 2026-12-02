@@ -17,15 +17,22 @@ static const Palette dark={0x101512,0x1b231e,0x26332b,0xc4f82a,
     0xf4f6f0,0xa1ada3,0x60a5fa,0xfbbf24,0xef4444};
 static const Palette light={0xe8eee5,0xf4f6f0,0xd8e2d5,0x5c7d12,
     0x172019,0x536554,0x2563eb,0xa66d00,0xc62828};
-static const char *const names[8]={"", "TERMINAL", "SYSTEM MONITOR",
-    "FILES", "CALCULATOR", "TEXT EDITOR", "CLOCK", "SETTINGS"};
-static const char *const icon_names[8]={"","T","S","F","C","E","K","G"};
+static const char *const names[9]={"", "TERMINAL", "SYSTEM MONITOR",
+    "FILES", "CALCULATOR", "TEXT EDITOR", "CLOCK", "SETTINGS", "ARCH LAB"};
+static const char *const icon_names[9]={"","T","S","F","C","E","K","G","A"};
 
 static void number(u32 value,char out[16])
 {
     char temp[12]; u32 n=0,i=0;
     do { temp[n++]=(char)('0'+value%10U); value/=10U; } while(value && n<11U);
     while(n) out[i++]=temp[--n]; out[i]=0;
+}
+static void hex_word(u32 value,char out[11])
+{
+    static const char digits[]="0123456789ABCDEF";
+    out[0]='0';out[1]='x';
+    for(u32 i=0;i<8U;++i)out[2+i]=digits[(value>>(28U-4U*i))&15U];
+    out[10]=0;
 }
 static void value_line(int x,int y,const char *label,u32 value,const Palette *p)
 {
@@ -180,6 +187,59 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
         value_line(x,y+120,"TICK COUNT",s->ticks,p);
         label(x,y+150,"640 X 480  B8G8R8X8",p);
         p8_gfx_text(x,y+174,"DISPLAY MODE IS FIXED",p->muted,0);
+    } else if(w->app==P8_ARCH_LAB) {
+        button(x,y,82,22,"PIPELINE",p,s->lab_page==0U);
+        button(x+86,y,82,22,"CACHE",p,s->lab_page==1U);
+        button(x+172,y,82,22,"ENCODING",p,s->lab_page==2U);
+        button(x+258,y,82,22,"LIVE",p,s->lab_page==3U);
+        if(s->lab_page==0U){
+            label(x,y+36,"SIMULATED RV32 FIVE-STAGE PIPELINE",p);
+            static const char *const stages[5]={"IF","ID","EX","MEM","WB"};
+            for(u32 i=0;i<5U;++i){
+                p8_gfx_text(x,y+57+(int)i*22,stages[i],p->accent,0);
+                p8_gfx_text(x+52,y+57+(int)i*22,s->lab_stages[i],p->text,150);
+            }
+            value_line(x,y+173,"CYCLE",s->lab_cycle,p);
+            value_line(x,y+190,"RETIRED",s->lab_retired,p);
+            value_line(x+190,y+173,"STALLS",s->lab_stalls,p);
+            value_line(x+190,y+190,"FORWARDS",s->lab_forwards,p);
+            value_line(x,y+207,"X5 RESULT",s->lab_reg5,p);
+            button(x,y+244,82,24,"STEP",p,0);
+            button(x+88,y+244,82,24,"RUN",p,0);
+            button(x+176,y+244,82,24,"RESET",p,0);
+        }else if(s->lab_page==1U){
+            label(x,y+39,"SIMULATED 2-WAY LRU CACHE",p);
+            value_line(x,y+70,"HITS",s->lab_cache_hits,p);
+            value_line(x,y+92,"MISSES",s->lab_cache_misses,p);
+            value_line(x,y+114,"EVICTIONS",s->lab_cache_evictions,p);
+            button(x,y+162,104,25,"SEQUENTIAL",p,0);
+            button(x+110,y+162,104,25,"REPEATED",p,0);
+            button(x+220,y+162,82,25,"RESET",p,0);
+            p8_gfx_text(x,y+208,"SOFTWARE CACHE MODEL; NOT QEMU CACHE",p->warn,0);
+        }else if(s->lab_page==2U){
+            label(x,y+39,"RV32 INSTRUCTION DECODER",p);
+            field(x,y+66,170,s->lab_input,p);
+            p8_gfx_text(x+186,y+75,"HEX + ENTER",p->muted,0);
+            char word[11];hex_word(s->lab_word,word);
+            p8_gfx_text(x,y+110,word,p->accent,0);
+            p8_gfx_text(x,y+137,s->lab_decode_valid?s->lab_instruction:
+                         "UNSUPPORTED INSTRUCTION",p->text,0);
+            p8_gfx_text(x,y+178,"TERMINAL: archlab encode/decode",p->muted,0);
+        }else{
+            label(x,y+39,"LIVE GUEST SNAPSHOT - QEMU",p);
+            value_line(x,y+70,"TIMER TICKS",s->ticks,p);
+            value_line(x,y+92,"SWITCHES",s->switches,p);
+            value_line(x,y+114,"INTERRUPTS",s->interrupts,p);
+            char cycle[11],retired[11];
+            hex_word(s->lab_mcycle,cycle);hex_word(s->lab_minstret,retired);
+            p8_gfx_text(x,y+153,"MCYCLE LOW",p->muted,0);
+            p8_gfx_text(x+125,y+153,cycle,p->text,0);
+            p8_gfx_text(x,y+176,"MINSTRET LOW",p->muted,0);
+            p8_gfx_text(x+125,y+176,retired,p->text,0);
+            p8_gfx_text(x,y+212,"EMULATED COUNTERS; NOT PHYSICAL TIMING",p->warn,0);
+            for(u32 i=0;i<s->lab_trace_count&&i<4U;++i)
+                p8_gfx_text(x,y+233+(int)i*16,s->lab_trace_lines[i],p->muted,0);
+        }
     }
 }
 static void window(const P8DesktopState *s,const P8Window *w,const Palette *p,u32 focused)
@@ -197,7 +257,7 @@ static void window(const P8DesktopState *s,const P8Window *w,const Palette *p,u3
     p8_gfx_outline(x,y,ww,hh,focused ? p->accent : p->muted);
     p8_gfx_fill(x,y,ww,28,p->elevated);
     p8_gfx_fill(x,y,4,28,focused ? p->accent : p->info);
-    p8_gfx_text(x+13,y+10,names[w->app<=7U?w->app:0U],p->text,(u32)(ww-84));
+    p8_gfx_text(x+13,y+10,names[w->app<=8U?w->app:0U],p->text,(u32)(ww-84));
     button(x+ww-47,y+5,18,18,"_",p,0);
     button(x+ww-25,y+5,18,18,"X",p,0);
     p8_gfx_clip(x+1,y+29,ww-2,hh-30);
@@ -224,7 +284,7 @@ void phase8_draw(const P8DesktopState *s)
     button(607,5,26,22,"P",p,s->power_menu);
     p8_gfx_fill(0,32,68,414,p->surface);
     p8_gfx_text(14,47,"APPS",p->muted,0);
-    for(u32 app=1;app<=7U;++app) {
+    for(u32 app=1;app<=8U;++app) {
         int y=75+(int)(app-1U)*47;
         u32 running=0;
         for(u32 i=0;i<P8_WINDOWS;++i)
@@ -247,8 +307,8 @@ void phase8_draw(const P8DesktopState *s)
         window(s,&s->windows[best],p,best==s->focused);
     }
     if(s->launcher) {
-        dialog(76,54,180,276,"APPLICATIONS",p);
-        for(u32 app=1;app<=7U;++app)
+        dialog(76,54,180,307,"APPLICATIONS",p);
+        for(u32 app=1;app<=8U;++app)
             button(87,83+(int)(app-1U)*31,158,27,names[app],p,0);
     }
     if(s->power_menu) {

@@ -6,6 +6,7 @@
 #include "phase5.h"
 #include "memory.h"
 #include "scheduler.h"
+#include "phase9.h"
 
 #if defined(__riscv_atomic)
 extern char __stack_top[];
@@ -20,6 +21,10 @@ static u8 terminal_log_color[32];
 static u32 terminal_count,terminal_scroll;
 static char terminal_history[8][56];
 static u32 terminal_history_count,terminal_history_cursor;
+static P9Pipeline lab_pipeline;
+static P9Cache lab_cache;
+static const u32 lab_demo[6]={0x00500093U,0x00300113U,0x002081b3U,
+    0x00302023U,0x00002203U,0x004182b3U};
 
 static void clear_bytes(void *p,u32 n)
 { for(u32 i=0;i<n;++i)((u8 *)p)[i]=0; }
@@ -38,12 +43,43 @@ static void decimal(u32 value,char *out,u32 cap)
     do{temp[n++]=(char)('0'+value%10U);value/=10U;}while(value && n<11U);
     while(n && i+1U<cap)out[i++]=temp[--n];out[i]=0;
 }
+static void append_text(char *line,u32 cap,u32 *used,const char *value)
+{for(u32 i=0;value[i]&&*used+1U<cap;++i)line[(*used)++]=value[i];line[*used]=0;}
+static void append_number(char *line,u32 cap,u32 *used,u32 value)
+{char digits[16];decimal(value,digits,sizeof(digits));append_text(line,cap,used,digits);}
 static void hex(u32 value,char *out,u32 cap)
 {
     static const char digits[]="0123456789ABCDEF";
     if(cap<11U){if(cap)out[0]=0;return;}
     out[0]='0';out[1]='x';for(u32 i=0;i<8U;++i)
         out[2+i]=digits[(value>>(28U-4U*i))&15U];out[10]=0;
+}
+static void lab_sync(void)
+{
+    desk.lab_cycle=lab_pipeline.cycle;desk.lab_retired=lab_pipeline.retired;
+    desk.lab_stalls=lab_pipeline.stalls;desk.lab_forwards=lab_pipeline.forwards;
+    desk.lab_flushes=lab_pipeline.flushes;desk.lab_reg5=lab_pipeline.registers[5];
+    desk.lab_cache_hits=lab_cache.hits;desk.lab_cache_misses=lab_cache.misses;
+    desk.lab_cache_evictions=lab_cache.evictions;
+    for(u32 i=0;i<5U;++i){
+        if(lab_pipeline.stage[i]<lab_pipeline.program_length){
+            P9Instruction instruction;
+            if(p9_decode(lab_pipeline.word[lab_pipeline.stage[i]],&instruction))
+                copy_text(desk.lab_stages[i],12,instruction.name);
+            else copy_text(desk.lab_stages[i],12,"INVALID");
+        }else copy_text(desk.lab_stages[i],12,"-");
+    }
+    P9Instruction instruction;
+    desk.lab_decode_valid=p9_decode(desk.lab_word,&instruction);
+    copy_text(desk.lab_instruction,sizeof(desk.lab_instruction),
+              desk.lab_decode_valid?instruction.name:"INVALID");
+}
+static void lab_reset(void)
+{
+    p9_pipeline_reset(&lab_pipeline,lab_demo,6U,P9_FORWARD);
+    p9_cache_init(&lab_cache,64U,16U,2U,P9_LRU,1U,1U);
+    desk.lab_word=lab_demo[2];copy_text(desk.lab_input,16,"0x002081b3");
+    lab_sync();
 }
 static void status(const char *s) { copy_text(desk.status,sizeof(desk.status),s); }
 static void sync_terminal(void)
@@ -136,6 +172,23 @@ static void refresh_stats(void)
     if(!p6_call(106,0,(u32)&hw,0,0)) {
         desk.rtc_seconds=hw.rtc_seconds;desk.interrupts=hw.external_irqs;
         desk.block_present=hw.block_present;
+    }
+    P6ArchInfo architecture;
+    if(!p6_call(P6_DIAG,(u32)&architecture,0,0,0)){
+        desk.lab_mcycle=architecture.mcycle_low;
+        desk.lab_minstret=architecture.minstret_low;
+    }
+    P9Trace trace;
+    if(!p6_call(P9_TRACE,(u32)&trace,0,0,0)){
+        desk.lab_trace_count=trace.count<4U?trace.count:4U;
+        for(u32 i=0;i<desk.lab_trace_count;++i){
+            const P9TraceEvent *event=&trace.event[trace.count-desk.lab_trace_count+i];
+            char *line=desk.lab_trace_lines[i];u32 used=0;line[0]=0;
+            append_text(line,48,&used,event->kind==P9_EVENT_SWITCH?"SWITCH ":"IRQ ");
+            append_number(line,48,&used,event->source);
+            append_text(line,48,&used," TASK ");append_number(line,48,&used,event->task);
+            append_text(line,48,&used," TICK ");append_number(line,48,&used,event->tick);
+        }
     }
     desk.tasks=0;desk.task_line_count=0;
     for(u32 id=0;id<8U;++id){
@@ -358,6 +411,30 @@ static void click_window(u32 slot,u32 x,u32 y)
             desk.accent_choice=rx<190U?0U:rx<310U?1U:2U;
             status("ACCENT COLOR CHANGED");
         }
+    }else if(w->app==P8_ARCH_LAB){
+        if(ry>=38U&&ry<61U){
+            if(rx>=14U&&rx<96U)desk.lab_page=0;
+            else if(rx>=100U&&rx<182U)desk.lab_page=1;
+            else if(rx>=186U&&rx<268U)desk.lab_page=2;
+            else if(rx>=272U&&rx<354U)desk.lab_page=3;
+        }else if(desk.lab_page==0U&&ry>=282U&&ry<306U){
+            if(rx>=14U&&rx<96U)p9_pipeline_step(&lab_pipeline);
+            else if(rx>=102U&&rx<184U){
+                for(u32 i=0;i<200U&&!lab_pipeline.halted;++i)p9_pipeline_step(&lab_pipeline);
+            }else if(rx>=190U&&rx<272U)
+                p9_pipeline_reset(&lab_pipeline,lab_demo,6U,P9_FORWARD);
+            lab_sync();
+        }else if(desk.lab_page==1U&&ry>=200U&&ry<225U){
+            if(rx>=234U&&rx<316U)
+                p9_cache_init(&lab_cache,64U,16U,2U,P9_LRU,1U,1U);
+            else if(rx>=14U&&rx<228U){
+                static const u32 sequential[8]={0,4,8,12,16,20,24,28};
+                static const u32 repeated[8]={0,4,0,4,0,4,0,4};
+                const u32 *addresses=rx<118U?sequential:repeated;
+                for(u32 i=0;i<8U;++i)p9_cache_access(&lab_cache,addresses[i],0);
+            }
+            lab_sync();
+        }
     }
 }
 static void click(u32 x,u32 y)
@@ -371,14 +448,14 @@ static void click(u32 x,u32 y)
     if(inside(x,y,607,5,26,22)){desk.power_menu=1;desk.launcher=0;return;}
     if(desk.launcher){
         desk.launcher=0;
-        if(inside(x,y,87,83,158,7U*31U)){
-            u32 app=(y-83U)/31U+1U;if(app<=7U)open_app(app);
+        if(inside(x,y,87,83,158,8U*31U)){
+            u32 app=(y-83U)/31U+1U;if(app<=8U)open_app(app);
         }
         return;
     }
     if(inside(x,y,0,0,80,32)){desk.launcher=1;return;}
-    if(inside(x,y,10,75,48,7U*47U)){
-        u32 app=(y-75U)/47U+1U;if(app<=7U)open_app(app);return;
+    if(inside(x,y,10,75,48,8U*47U)){
+        u32 app=(y-75U)/47U+1U;if(app<=8U)open_app(app);return;
     }
     u32 best=P8_WINDOWS;
     for(u32 i=0;i<P8_WINDOWS;++i){P8Window *w=&desk.windows[i];
@@ -425,6 +502,17 @@ static void key_text(u32 c)
         }else if(c=='\n' && n<254U){
             for(u32 i=n+1U;i>pos;--i)desk.editor[i]=desk.editor[i-1U];
             desk.editor[pos]='\n';++desk.editor_length;++desk.editor_cursor;
+        }
+    }else if(app==P8_ARCH_LAB&&desk.lab_page==2U){
+        u32 n=length(desk.lab_input,sizeof(desk.lab_input));
+        if(c=='\b'){if(n)desk.lab_input[n-1U]=0;}
+        else if(c=='\n'){
+            u32 i=0,word;
+            if(parse_number(desk.lab_input,&i,&word)&&!desk.lab_input[i]){
+                desk.lab_word=word;lab_sync();status("INSTRUCTION DECODED");
+            }else status("INVALID INSTRUCTION WORD");
+        }else if(c>=32U&&c<=126U&&n+1U<sizeof(desk.lab_input)){
+            desk.lab_input[n]=(char)c;desk.lab_input[n+1U]=0;
         }
     }
 }
@@ -485,6 +573,7 @@ static void desktop_task(void)
 {
     clear_bytes(&desk,sizeof(desk));
     terminal_count=terminal_scroll=terminal_history_count=terminal_history_cursor=0;
+    lab_reset();
     desk.cursor_x=320;desk.cursor_y=240;
     desk.focused=0;next_z=0;
     copy_text(desk.status,sizeof(desk.status),"NATIVE DESKTOP READY");

@@ -472,7 +472,7 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         return 0;
     }
     if (id == 59U) return run_named(arg);
-    if (id == 60U) return shell_run_named("sched-lab", arg);
+    if (id == 60U) return shell_run_named("arch-lab", arg);
     if (id == 61U) {
         P7DisplayInfo display;
         u32 error = p6_call(P7_INFO, (u32)&display, 0, 0, 0);

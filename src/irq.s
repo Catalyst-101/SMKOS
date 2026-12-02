@@ -277,6 +277,8 @@ fn handle_timer
 .endif
 
 .if RV32I_PROFILE == 1
+    csrr a0, mepc                     # trace interrupted PC before frame switch
+    call phase9_note_timer             # bounded single-hart event append
     addi a0, sp, 12                    # x0 base of the interrupted frame
     call scheduler_tick                # may replace frame with next task
     beqz a0, 1f
@@ -340,6 +342,11 @@ fn handle_ext_irq
 3:
     pop a0, 8                          # retrieve IRQ id
     call plic_complete                 # and mark processing as complete
+.if RV32I_PROFILE == 1
+    pop a0, 8                          # completed PLIC source
+    csrr a1, mepc
+    call phase9_note_external
+.endif
 4:
 .if RV32I_PROFILE == 1
     call scheduler_external_event      # wake a task waiting for external input
@@ -462,6 +469,18 @@ fn handle_exception_vector
     csrw mepc, t0
     j 3f
 14:
+    li t1, 142
+    bne t0, t1, 17f
+    addi a0, sp, 12
+    call phase9_ecall
+    lw t0, 72(sp)
+    beqz t0, 18f
+    call phase6_record_error
+18:
+    lw t0, 140(sp)
+    csrw mepc, t0
+    j 3f
+17:
     li t1, 110
     blt t0, t1, 11f
     li t1, 130
