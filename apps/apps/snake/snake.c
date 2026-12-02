@@ -21,6 +21,10 @@
 #include "terminal.h"
 #include "time.h"
 
+/* The serial-only kernel has no text framebuffer. Avoid dereferencing the
+ * null screen pointer in clear_screen() when launched from that profile. */
+extern u8 *screen_ptr;
+
 // Board geometry (in screen cells). The board itself is surrounded by a border.
 #define BOARD_WIDTH     32
 #define BOARD_HEIGHT    20
@@ -298,6 +302,11 @@ static void handle_input(Game* g) {
 
 int main(void) {
     Game* g = &game;
+
+    if (!screen_ptr) {
+        prints("Snake needs the text-screen terminal. Start with make run-cli.\n");
+        return 1;
+    }
 
     term_set_mode(1);
     term_hide_cursor();

@@ -22,6 +22,18 @@ def wait_count(log, needle, count, seconds=6):
     raise RuntimeError(f"missing {count} copies of {needle!r}")
 
 
+def wait_lab_pixel(sock, ppm, open_window, seconds=3):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        frame = screenshot(sock, ppm)
+        visible = pixel(frame, 160, 110) == (196, 248, 42)
+        if visible == open_window:
+            return
+        time.sleep(.05)
+    state = "open" if open_window else "close"
+    raise RuntimeError(f"Architecture Lab did not {state}")
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     elf = root / "build/rv32ima/virt-serial.elf"
@@ -77,16 +89,10 @@ def main():
                     for _ in range(12):
                         pointer(sock, 25, 420, True)
                         pointer(sock, 25, 420, False)
-                        time.sleep(.06)
-                        frame = screenshot(sock, ppm)
-                        if pixel(frame, 160, 110) != (196, 248, 42):
-                            raise RuntimeError("Architecture Lab did not open")
+                        wait_lab_pixel(sock, ppm, True)
                         pointer(sock, 592, 121, True)
                         pointer(sock, 592, 121, False)
-                        time.sleep(.04)
-                        closed = screenshot(sock, ppm)
-                        if pixel(closed, 160, 110) == (196, 248, 42):
-                            raise RuntimeError("Architecture Lab did not close")
+                        wait_lab_pixel(sock, ppm, False)
                     pointer(sock, 120, 95, True)
                     pointer(sock, 120, 95, False)
                     before = screenshot(sock, ppm)

@@ -296,15 +296,48 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         char output[40];
         println(date_time_to_str(now.val, output)); return 0;
     }
-    if (id == 16U || id == 24U || id == 25U || id == 26U ||
+    if (id == 16U) {
+        HardwareStats stats;
+        u32 error = p6_call(106, 0, (u32)&stats, 0, 0);
+        if (error) return error;
+        prints("Uptime: "); printnum(stats.uptime_ms / 1000U);
+        prints(" seconds, "); printnum(stats.uptime_ms % 1000U);
+        prints(" milliseconds (timer ticks: "); printnum(stats.ticks);
+        prints(", interval: "); printnum(stats.tick_ms);
+        println(" ms).");
+        return 0;
+    }
+    if (id == 24U || id == 25U || id == 26U ||
         id == 38U || id == 39U || id == 40U) return phase5_shell_cmd("stats");
     if (id == 17U || id == 18U || id == 41U) { task_list(); return 0; }
     if (id == 19U) {
-        prints("boot M-mode misa snapshot="); printnum(boot_cpu_state[0]);
-        prints(" hart="); printnum(boot_cpu_state[2]); printc('\n'); return 0;
+        u32 misa = boot_cpu_state[0];
+        prints("CPU: RISC-V 32-bit, hart "); printnum(boot_cpu_state[2]);
+        prints("; extensions detected:");
+        if (misa & (1U << 0)) prints(" A");
+        if (misa & (1U << 8)) prints(" I");
+        if (misa & (1U << 12)) prints(" M");
+        if (misa & (1U << 18)) prints(" S");
+        if (misa & (1U << 20)) prints(" U");
+        println(". Use csr for raw register values.");
+        return 0;
     }
     if (id == 20U) return memory_shell_cmd("map");
-    if (id == 21U || id == 22U) return memory_shell_cmd("stats");
+    if (id == 21U) {
+        MemoryStats stats;
+        u32 error = p6_call(101, (u32)&stats, 0, 0, 0);
+        if (error) return error;
+        prints("Kernel heap: "); printnum(stats.heap_used_bytes);
+        prints(" of "); printnum(stats.heap_bytes);
+        prints(" bytes used; "); printnum(stats.heap_free_bytes);
+        println(" bytes free after metadata.");
+        prints("Physical pages (4 KiB each): "); printnum(stats.page_free);
+        prints(" free, "); printnum(stats.page_allocated);
+        prints(" in use, "); printnum(stats.page_reserved);
+        println(" reserved. Use mem stats for details.");
+        return 0;
+    }
+    if (id == 22U) return memory_shell_cmd("stats");
     if (id == 23U) return memory_shell_cmd("stack");
     if (id == 27U) {
         P6SyscallStats stats;
