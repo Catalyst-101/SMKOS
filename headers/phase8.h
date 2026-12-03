@@ -14,13 +14,17 @@
 
 enum { P8_TERMINAL=1, P8_MONITOR, P8_FILES_APP, P8_CALCULATOR,
        P8_EDITOR, P8_CLOCK, P8_SETTINGS, P8_ARCH_LAB };
-typedef struct { u32 app, x, y, width, height, minimized, z; } P8Window;
+typedef struct {
+    u32 app, x, y, width, height, minimized, z, maximized;
+    u32 restore_x, restore_y, restore_width, restore_height;
+} P8Window;
 typedef struct {
     u32 theme, accent_choice, cursor_x, cursor_y, launcher, power_menu, focused;
     u32 ticks, tick_ms, uptime_ms, rtc_seconds, cpu_percent, tasks, switches;
     u32 heap_used, heap_free, interrupts, block_present, policy;
+    u32 cpu_history[12], cpu_history_count;
     u32 file_count, file_selected, file_source, editor_length, editor_cursor;
-    u32 stopwatch_ticks, timer_ticks, timer_running;
+    u32 stopwatch_ticks, timer_ticks, timer_total_ticks, timer_running;
     P8Window windows[P8_WINDOWS];
     char terminal_lines[P8_LINES][56];
     u32 terminal_colors[P8_LINES];
@@ -28,10 +32,16 @@ typedef struct {
     char task_lines[6][36];
     u32 task_line_count;
     char files[P8_FILES][20];
+    u32 file_sizes[P8_FILES];
     char file_preview[96];
     char calculator_input[48];
     char calculator_result[48];
-    char editor[256];
+    u32 calculator_mode;
+    u32 editor_dirty, editor_scroll_row, editor_select_start, editor_select_end;
+    u32 editor_dialog_mode;
+    char editor_name[20];
+    char editor_dialog_name[20];
+    char editor[512];
     u32 lab_page, lab_cycle, lab_retired, lab_stalls, lab_forwards, lab_flushes;
     u32 lab_program_count, lab_mode, lab_faults, lab_structural;
     u32 lab_predictions, lab_prediction_misses;

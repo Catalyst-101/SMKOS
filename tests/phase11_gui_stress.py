@@ -26,7 +26,7 @@ def wait_lab_pixel(sock, ppm, open_window, seconds=3):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         frame = screenshot(sock, ppm)
-        visible = pixel(frame, 160, 110) == (196, 248, 42)
+        visible = pixel(frame, 160, 110) == (37, 99, 235)
         if visible == open_window:
             return
         time.sleep(.05)

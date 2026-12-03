@@ -71,20 +71,20 @@ void phase8_task_exit(u32 task)
 void phase8_boot_splash(void)
 {
     if (!phase7_gpu_ready()) return;
-    p8_gfx_clear(0x101512);
-    p8_gfx_fill(0,0,640,8,0xc4f82a);
-    p8_gfx_text(150,155,"SMKOS",0xf4f6f0,0);
-    p8_gfx_text(150,180,"RISC-V  RV32IMA",0xc4f82a,0);
-    p8_gfx_text(150,214,"VERSION 0-9",0xa1ada3,0);
-    p8_gfx_text(150,259,"KERNEL INITIALIZED",0xf4f6f0,0);
-    p8_gfx_text(150,275,"GPU READY",0x60a5fa,0);
+    p8_gfx_clear(0xe8edf3);
+    p8_gfx_fill(0,0,640,8,0x2563eb);
+    p8_gfx_text(150,155,"SMKOS",0x19212c,0);
+    p8_gfx_text(150,180,"RISC-V  RV32IMA",0x2563eb,0);
+    p8_gfx_text(150,214,"NATIVE RISC-V DESKTOP",0x64748b,0);
+    p8_gfx_text(150,259,"KERNEL INITIALIZED",0x19212c,0);
+    p8_gfx_text(150,275,"GPU READY",0x16845b,0);
     p8_gfx_text(150,291,phase7_keyboard_ready() ?
                 "KEYBOARD READY" : "KEYBOARD ABSENT",
-                phase7_keyboard_ready() ? 0x60a5fa : 0xfbbf24,0);
+                phase7_keyboard_ready() ? 0x16845b : 0xd97706,0);
     p8_gfx_text(150,307,phase7_pointer_ready() ?
                 "POINTER READY" : "POINTER ABSENT",
-                phase7_pointer_ready() ? 0x60a5fa : 0xfbbf24,0);
-    p8_gfx_outline(148,150,344,180,0x26332b);
+                phase7_pointer_ready() ? 0x16845b : 0xd97706,0);
+    p8_gfx_outline(148,150,344,180,0xd1d8e0);
     (void)p7_present();
 }
 void phase8_ecall(u32 *frame)

@@ -13,14 +13,73 @@ extern void p8_gfx_text(int,int,const char *,u32,u32);
 extern void p8_gfx_blend(int,int,u32,u32);
 extern void p8_gfx_clip(int,int,int,int);
 
-typedef struct { u32 bg,surface,elevated,accent,text,muted,info,warn,error; } Palette;
-static const Palette dark={0x101512,0x1b231e,0x26332b,0xc4f82a,
-    0xf4f6f0,0xa1ada3,0x60a5fa,0xfbbf24,0xef4444};
-static const Palette light={0xe8eee5,0xf4f6f0,0xd8e2d5,0x5c7d12,
-    0x172019,0x536554,0x2563eb,0xa66d00,0xc62828};
+typedef struct {
+    u32 bg,surface,secondary,elevated,border,accent,accent_hover;
+    u32 text,muted,info,warn,error;
+} Palette;
+static const Palette dark={0x11151c,0x1b212b,0x242c38,0x303a48,0x394453,
+    0x60a5fa,0x3b82f6,0xf1f5f9,0xa0aec0,0x34d399,0xfbbf24,0xf87171};
+static const Palette light={0xe8edf3,0xffffff,0xf3f5f8,0xe3e8ee,0xd1d8e0,
+    0x2563eb,0x1d4ed8,0x19212c,0x64748b,0x16845b,0xd97706,0xdc2626};
 static const char *const names[9]={"", "TERMINAL", "SYSTEM MONITOR",
     "FILES", "CALCULATOR", "TEXT EDITOR", "CLOCK", "SETTINGS", "ARCH LAB"};
-static const char *const icon_names[9]={"","T","S","F","C","E","K","G","A"};
+static void app_icon(int x,int y,u32 app,const Palette *p)
+{
+    u32 c=p->text;
+    if(app==P8_TERMINAL){
+        p8_gfx_outline(x,y+2,20,16,c);
+        p8_gfx_line(x+3,y+6,x+7,y+9,c);
+        p8_gfx_line(x+7,y+9,x+3,y+12,c);
+        p8_gfx_fill(x+9,y+12,7,1,c);
+    }else if(app==P8_MONITOR){
+        p8_gfx_outline(x,y+2,20,15,c);
+        p8_gfx_fill(x+4,y+11,2,3,c);p8_gfx_fill(x+8,y+8,2,6,c);
+        p8_gfx_fill(x+12,y+5,2,9,c);p8_gfx_fill(x+6,y+19,8,1,c);
+    }else if(app==P8_FILES_APP){
+        p8_gfx_outline(x,y+6,20,13,c);
+        p8_gfx_fill(x+2,y+3,8,3,c);p8_gfx_fill(x+3,y+10,14,1,c);
+    }else if(app==P8_CALCULATOR){
+        p8_gfx_outline(x+2,y+1,16,19,c);p8_gfx_fill(x+5,y+4,10,3,c);
+        for(int row=0;row<2;++row)for(int col=0;col<3;++col)
+            p8_gfx_fill(x+5+col*4,y+10+row*4,2,2,c);
+    }else if(app==P8_EDITOR){
+        p8_gfx_outline(x+2,y+1,16,19,c);
+        for(int row=0;row<3;++row)p8_gfx_fill(x+5,y+6+row*4,10-row*2,1,c);
+    }else if(app==P8_CLOCK){
+        p8_gfx_outline(x+2,y+2,16,16,c);
+        p8_gfx_line(x+10,y+10,x+10,y+5,c);
+        p8_gfx_line(x+10,y+10,x+14,y+12,c);
+    }else if(app==P8_SETTINGS){
+        for(int row=0;row<3;++row){
+            int py=y+4+row*5;
+            p8_gfx_fill(x+2,py,16,1,c);
+            p8_gfx_fill(x+5+row*4,py-2,3,5,c);
+        }
+    }else if(app==P8_ARCH_LAB){
+        for(int i=0;i<3;++i)p8_gfx_outline(x+i*6,y+5,5,10,c);
+        p8_gfx_fill(x+3,y+17,14,1,c);
+    }
+}
+static void large_digit(int x,int y,char ch,u32 c)
+{
+    if(ch=='.'){p8_gfx_fill(x+3,y+17,3,3,c);return;}
+    if(ch=='-'){p8_gfx_fill(x+2,y+9,8,2,c);return;}
+    static const u8 mask[10]={0x3f,0x06,0x5b,0x4f,0x66,
+                              0x6d,0x7d,0x07,0x7f,0x6f};
+    if(ch<'0'||ch>'9')return;
+    u32 m=mask[ch-'0'];
+    if(m&0x01U)p8_gfx_fill(x+2,y,8,2,c);
+    if(m&0x02U)p8_gfx_fill(x+10,y+2,2,7,c);
+    if(m&0x04U)p8_gfx_fill(x+10,y+11,2,7,c);
+    if(m&0x08U)p8_gfx_fill(x+2,y+18,8,2,c);
+    if(m&0x10U)p8_gfx_fill(x,y+11,2,7,c);
+    if(m&0x20U)p8_gfx_fill(x,y+2,2,7,c);
+    if(m&0x40U)p8_gfx_fill(x+2,y+9,8,2,c);
+}
+static void large_result(int x,int y,const char *s,u32 c)
+{
+    for(u32 i=0;s[i]&&i<20U;++i)large_digit(x+(int)i*14,y,s[i],c);
+}
 
 static void number(u32 value,char out[16])
 {
@@ -59,12 +118,12 @@ static void label(int x,int y,const char *s,const Palette *p)
 static void button(int x,int y,int w,int h,const char *s,const Palette *p,u32 active)
 {
     p8_gfx_fill(x,y,w,h,active ? p->accent : p->elevated);
-    p8_gfx_outline(x,y,w,h,active ? p->accent : p->muted);
+    p8_gfx_outline(x,y,w,h,active ? p->accent : p->border);
     p8_gfx_text(x+8,y+(h-7)/2,s,active ? p->bg : p->text,(u32)(w-16));
 }
 static void field(int x,int y,int w,const char *s,const Palette *p)
 {
-    p8_gfx_fill(x,y,w,23,p->bg); p8_gfx_outline(x,y,w,23,p->muted);
+    p8_gfx_fill(x,y,w,23,p->secondary); p8_gfx_outline(x,y,w,23,p->border);
     p8_gfx_text(x+7,y+8,s,p->text,(u32)(w-14));
 }
 static void progress(int x,int y,int w,u32 value,const Palette *p)
@@ -73,14 +132,15 @@ static void progress(int x,int y,int w,u32 value,const Palette *p)
     p8_gfx_fill(x,y,w,8,p->elevated);
     p8_gfx_fill(x,y,(int)(value*(u32)w/100U),8,p->accent);
 }
-static void chart(int x,int y,int w,int h,u32 a,u32 b,const Palette *p)
+static void chart(int x,int y,int w,int h,const P8DesktopState *s,const Palette *p)
 {
-    p8_gfx_fill(x,y,w,h,p->bg);
-    for (int i=0;i<6;++i) {
-        int bh=(int)((a+(u32)i*17U)%101U)*(h-12)/100;
-        p8_gfx_fill(x+8+i*(w-16)/6,y+h-6-bh,12,bh,p->info);
+    p8_gfx_fill(x,y,w,h,p->secondary);
+    for (u32 i=0;i<s->cpu_history_count;++i) {
+        u32 sample=s->cpu_history[i]>100U?100U:s->cpu_history[i];
+        int bh=(int)(sample*(u32)(h-12)/100U);
+        p8_gfx_fill(x+8+(int)i*(w-16)/12,y+h-6-bh,5,bh,p->info);
     }
-    progress(x+7,y+h-9,w-14,b%101U,p);
+    progress(x+7,y+h-9,w-14,s->cpu_percent,p);
 }
 static void checkbox(int x,int y,const char *s,u32 checked,const Palette *p)
 {
@@ -109,7 +169,7 @@ static void tabs(int x,int y,const char *first,const char *second,u32 selected,c
 }
 static void scroll_panel(int x,int y,int w,int h,const Palette *p)
 {
-    p8_gfx_fill(x,y,w,h,p->bg);
+    p8_gfx_fill(x,y,w,h,p->secondary);
     p8_gfx_fill(x+w-5,y+4,2,h-8,p->muted);
     p8_gfx_fill(x+w-6,y+8,4,24,p->accent);
 }
@@ -132,6 +192,36 @@ static void clock_text(u32 seconds,char out[16])
     out[3]=(char)('0'+m/10U); out[4]=(char)('0'+m%10U); out[5]=':';
     out[6]=(char)('0'+s/10U); out[7]=(char)('0'+s%10U); out[8]=0;
 }
+static void editor_area(const P8DesktopState *s,const P8Window *w,
+                        int x,int y,int inner,const Palette *p)
+{
+    u32 columns=w->width>64U?(w->width-64U)/6U:30U;
+    u32 rows=w->height>126U?(w->height-126U)/14U:8U;
+    u32 row=0,col=0;
+    u32 selected_start=s->editor_select_start,selected_end=s->editor_select_end;
+    if(selected_start>selected_end){u32 swap=selected_start;
+        selected_start=selected_end;selected_end=swap;}
+    for(u32 i=0;i<=s->editor_length&&i<512U;++i){
+        if(row>=s->editor_scroll_row&&row<s->editor_scroll_row+rows){
+            int px=x+8+(int)col*6;
+            int py=y+27+(int)(row-s->editor_scroll_row)*14;
+            if(i==s->editor_cursor)p8_gfx_fill(px,py,1,9,p->accent);
+            if(i<s->editor_length&&s->editor[i]!='\n'){
+                if(i>=selected_start&&i<selected_end)
+                    p8_gfx_fill(px,py-1,6,10,p->elevated);
+                char glyph[2]={s->editor[i],0};
+                p8_gfx_text(px,py,glyph,p->text,0);
+            }
+        }
+        if(i==s->editor_length)break;
+        if(s->editor[i]=='\n'){++row;col=0;}
+        else if(++col>=columns){++row;col=0;}
+    }
+    char count[16];number(s->editor_length,count);
+    p8_gfx_text(x+320,y+(int)w->height-65,"CHARS",p->muted,0);
+    p8_gfx_text(x+358,y+(int)w->height-65,count,p->text,0);
+    (void)inner;
+}
 static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
 {
     int x=(int)w->x+14,y=(int)w->y+38;
@@ -152,48 +242,82 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
         value_line(x,y+84,"HEAP FREE",s->heap_free,p);
         value_line(x,y+100,"INTERRUPTS",s->interrupts,p);
         value_line(x,y+116,"UPTIME MS",s->uptime_ms,p);
-        chart(x+224,y+19,inner-230,90,s->switches,s->cpu_percent,p);
+        chart(x+224,y+19,inner-230,90,s,p);
         for(u32 i=0;i<s->task_line_count && i<6U;++i)
             table_row(x,y+139+(int)i*16,inner,s->task_lines[i],0,p);
         status_dot(x+6,y+239,s->block_present,p);
         p8_gfx_text(x+20,y+239,"VIRTIO BLOCK",p->muted,0);
     } else if(w->app==P8_FILES_APP) {
         tabs(x,y,"ARCHIVE","DISK",s->file_source==2U,p);
+        p8_gfx_text(x+192,y+7,s->file_source==2U?"WRITABLE DISK":"READ ONLY TAR",
+                    p->muted,(u32)(inner-196));
         scroll_panel(x,y+29,inner,155,p);
-        for(u32 i=0;i<P8_FILES;++i)
-            if(s->files[i][0]) table_row(x+3,y+31+(int)i*18,inner-10,
-                                         s->files[i],i==s->file_selected,p);
+        for(u32 i=0;i<P8_FILES;++i)if(s->files[i][0]){
+            table_row(x+3,y+31+(int)i*18,inner-10,
+                      s->files[i],i==s->file_selected,p);
+            char size[16];number(s->file_sizes[i],size);
+            p8_gfx_text(x+inner-56,y+36+(int)i*18,size,p->muted,48);
+        }
         p8_gfx_text(x+4,y+192,s->file_preview,p->muted,(u32)(inner-8));
-        button(x,y+(int)w->height-70,72,22,"NEW",p,0);
+        button(x,y+(int)w->height-70,72,22,
+               s->file_source==2U?"NEW":"NO WRITE",p,0);
         button(x+78,y+(int)w->height-70,72,22,"OPEN",p,0);
-        button(x+156,y+(int)w->height-70,72,22,"DELETE",p,0);
+        button(x+156,y+(int)w->height-70,72,22,
+               s->file_source==2U?"DELETE":"NO DELETE",p,0);
     } else if(w->app==P8_CALCULATOR) {
-        tabs(x,y,"DECIMAL","PROGRAM",1,p);
+        tabs(x,y,"DECIMAL","PROGRAM",s->calculator_mode,p);
         field(x,y+29,inner,s->calculator_input,p);
-        p8_gfx_text(x+5,y+67,s->calculator_result,p->accent,(u32)(inner-10));
-        const char *keys[4]={"7  8  9  /","4  5  6  *",
-                              "1  2  3  -","0  A  B  +"};
-        for(u32 i=0;i<4;++i)
-            button(x,y+91+(int)i*29,inner,25,keys[i],p,0);
+        if(s->calculator_result[0]=='-'||
+           (s->calculator_result[0]>='0'&&s->calculator_result[0]<='9'))
+            large_result(x+5,y+60,s->calculator_result,p->accent);
+        else p8_gfx_text(x+5,y+67,s->calculator_result,
+                         s->calculator_mode?p->text:p->error,(u32)(inner-10));
+        static const char *const standard[6][4]={
+            {"CLR","CE","<","/"},{"7","8","9","*"},
+            {"4","5","6","-"},{"1","2","3","+"},
+            {"+/-","0",".","="},{"%","00","1/x","SQ"}};
+        static const char *const programmer[6][4]={
+            {"CLR","CE","<","~"},{"7","8","9","&"},
+            {"4","5","6","|"},{"1","2","3","^"},
+            {"A","0","B","="},{"C","D","E","F"}};
+        for(u32 row=0;row<6U;++row)
+            for(u32 col=0;col<4U;++col)
+                button(x+(int)col*104,y+91+(int)row*29,100,25,
+                    s->calculator_mode?programmer[row][col]:standard[row][col],p,0);
     } else if(w->app==P8_EDITOR) {
-        p8_gfx_text(x,y,"NOTES  -  CTRL S TO SAVE",p->muted,0);
+        p8_gfx_text(x,y,s->editor_name,p->muted,(u32)(inner-50));
+        if(s->editor_dirty)p8_gfx_text(x+inner-25,y,"*",p->warn,0);
         scroll_panel(x,y+18,inner,(int)w->height-99,p);
-        p8_gfx_text(x+8,y+27,s->editor,p->text,(u32)(inner-22));
+        editor_area(s,w,x,y,inner,p);
         button(x,y+(int)w->height-72,66,22,"OPEN",p,0);
         button(x+74,y+(int)w->height-72,66,22,"SAVE",p,0);
-        value_line(x+155,y+(int)w->height-65,"CHARS",s->editor_length,p);
+        button(x+148,y+(int)w->height-72,66,22,"NEW",p,0);
+        button(x+222,y+(int)w->height-72,82,22,"SAVE AS",p,0);
+        if(s->editor_dialog_mode){
+            dialog(x+24,y+65,inner-48,104,
+                   s->editor_dialog_mode==1U?"OPEN FILE":"SAVE AS",p);
+            field(x+36,y+101,inner-72,s->editor_dialog_name,p);
+            p8_gfx_text(x+38,y+136,"ENTER TO CONFIRM   ESC TO CANCEL",
+                        p->muted,(u32)(inner-78));
+        }
     } else if(w->app==P8_CLOCK) {
         char t[16]; clock_text(s->rtc_seconds,t);
         p8_gfx_text(x+18,y+14,t,p->accent,0);
         value_line(x,y+45,"UPTIME MS",s->uptime_ms,p);
-        value_line(x,y+63,"STOPWATCH",s->stopwatch_ticks,p);
-        value_line(x,y+81,"TIMER TICKS",s->timer_ticks,p);
-        button(x,y+113,90,25,"START STOP",p,s->timer_running);
-        button(x+98,y+113,72,25,"RESET",p,0);
-        slider(x,y+160,inner-12,s->timer_ticks%101U,p);
+        value_line(x,y+63,"STOPWATCH MS",s->stopwatch_ticks*s->tick_ms,p);
+        value_line(x,y+81,"TIMER LEFT MS",s->timer_ticks*s->tick_ms,p);
+        button(x,y+113,90,25,"SW START",p,0);
+        button(x+98,y+113,72,25,"SW RESET",p,0);
+        button(x,y+146,90,25,"TIMER",p,s->timer_running);
+        button(x+98,y+146,72,25,"RESET",p,0);
+        button(x,y+179,90,25,"+1 MIN",p,0);
+        button(x+98,y+179,72,25,"-1 MIN",p,0);
+        u32 percent=s->timer_total_ticks?
+            s->timer_ticks*100U/s->timer_total_ticks:0U;
+        progress(x,y+219,inner-12,percent,p);
     } else if(w->app==P8_SETTINGS) {
         label(x,y,"APPEARANCE",p);
-        checkbox(x,y+24,"LIGHT THEME",s->theme,p);
+        checkbox(x,y+24,"DARK THEME",s->theme,p);
         radio(x,y+48,"ROUND ROBIN",s->policy==0U,p);
         radio(x,y+69,"PREEMPTIVE",s->policy==3U,p);
         p8_gfx_text(x,y+96,"ACCENT COLOR",p->muted,0);
@@ -412,16 +536,17 @@ static void window(const P8DesktopState *s,const P8Window *w,const Palette *p,u3
     int x=(int)w->x,y=(int)w->y,ww=(int)w->width,hh=(int)w->height;
     if(x<72)x=72; if(y<34)y=34;
     if(ww<280)ww=280; if(hh<210)hh=210;
-    if(ww>550)ww=550; if(hh>390)hh=390;
+    if(ww>568)ww=568; if(hh>412)hh=412;
     if(x+ww>640)x=640-ww; if(y+hh>446)y=446-hh;
     P8Window bounded=*w;
     bounded.x=(u32)x;bounded.y=(u32)y;bounded.width=(u32)ww;bounded.height=(u32)hh;
-    p8_gfx_fill(x+5,y+6,ww,hh,0x090d0a);
+    p8_gfx_fill(x+5,y+6,ww,hh,s->theme?0x0a0d12:0xc2cad4);
     p8_gfx_fill(x,y,ww,hh,p->surface);
-    p8_gfx_outline(x,y,ww,hh,focused ? p->accent : p->muted);
-    p8_gfx_fill(x,y,ww,28,p->elevated);
+    p8_gfx_outline(x,y,ww,hh,focused ? p->accent : p->border);
+    p8_gfx_fill(x,y,ww,28,p->secondary);
     p8_gfx_fill(x,y,4,28,focused ? p->accent : p->info);
-    p8_gfx_text(x+13,y+10,names[w->app<=8U?w->app:0U],p->text,(u32)(ww-84));
+    p8_gfx_text(x+13,y+10,names[w->app<=8U?w->app:0U],p->text,(u32)(ww-105));
+    button(x+ww-69,y+5,18,18,w->maximized?"o":"M",p,0);
     button(x+ww-47,y+5,18,18,"_",p,0);
     button(x+ww-25,y+5,18,18,"X",p,0);
     p8_gfx_clip(x+1,y+29,ww-2,hh-30);
@@ -431,9 +556,9 @@ static void window(const P8DesktopState *s,const P8Window *w,const Palette *p,u3
 }
 void phase8_draw(const P8DesktopState *s)
 {
-    Palette selected=s->theme ? light : dark;
-    if(s->accent_choice==1U)selected.accent=0x60a5fa;
-    if(s->accent_choice==2U)selected.accent=0xfbbf24;
+    Palette selected=s->theme ? dark : light;
+    if(s->accent_choice==1U)selected.accent=0x16845b;
+    if(s->accent_choice==2U)selected.accent=0xd97706;
     const Palette *p=&selected;
     p8_gfx_clear(p->bg);
     for(int y=48;y<440;y+=28)
@@ -453,7 +578,8 @@ void phase8_draw(const P8DesktopState *s)
         u32 running=0;
         for(u32 i=0;i<P8_WINDOWS;++i)
             if(s->windows[i].app==app && !s->windows[i].minimized)running=1;
-        button(10,y,48,35,icon_names[app],p,running);
+        button(10,y,48,35,"",p,running);
+        app_icon(24,y+7,app,p);
         if(running)p8_gfx_fill(3,y+9,3,17,p->accent);
     }
     p8_gfx_fill(0,446,640,34,p->surface);
@@ -473,7 +599,12 @@ void phase8_draw(const P8DesktopState *s)
     if(s->launcher) {
         dialog(76,54,180,307,"APPLICATIONS",p);
         for(u32 app=1;app<=8U;++app)
-            button(87,83+(int)(app-1U)*31,158,27,names[app],p,0);
+        {
+            int y=83+(int)(app-1U)*31;
+            button(87,y,158,27,"",p,0);
+            app_icon(93,y+3,app,p);
+            p8_gfx_text(119,y+10,names[app],p->text,119);
+        }
     }
     if(s->power_menu) {
         dialog(446,34,182,95,"POWER",p);

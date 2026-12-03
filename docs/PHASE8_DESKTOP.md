@@ -19,7 +19,7 @@ periodic status refreshes.
 
 The desktop worker owns window geometry, focus, z-order, app data, and input
 routing. The window manager supports opening, moving, focusing, minimizing,
-restoring, resizing, and closing up to four windows. The worker passes a
+restoring, maximizing, resizing, and closing up to four windows. The worker passes a
 bounded `P8DesktopState` to the kernel through ECALL 136. The kernel checks
 the entire source range, copies and terminates text fields, clips content to
 window bounds, renders into the Phase 7 back buffer, and presents it through
@@ -27,7 +27,7 @@ the guest VirtIO GPU. Rendering and privileged power requests are authorized
 only for the registered desktop task. Its authority is cleared on task exit
 so a reused task ID cannot inherit it.
 
-The palette is centralized in `kernel/phase8_draw.c`, with dark and light
+The palette is centralized in `kernel/phase8_draw.c`, with light (default) and dark
 variants and selectable accent colors. The dock marks open applications.
 Reusable guest widgets include buttons, labels, text fields and
 areas, checkboxes, radio choices, sliders, progress bars, tabs, menus,
@@ -40,12 +40,12 @@ software cursor and routes keyboard input to the focused window.
 | App | Guest behavior |
 |---|---|
 | Terminal | Runs a bounded subset of the actual `exec_cmd` shell dispatcher. A guarded mirror of its print syscalls copies output to the GUI terminal while serial output remains available. Up/Down recall eight commands; the wheel scrolls through 32 retained lines. |
-| System Monitor | Reads real scheduler task states/ticks, CPU timer samples, context switches, uptime, heap use, interrupts, and block-device presence. |
-| File Manager | Browses the read-only TAR archive and writable flat disk as root volumes; previews, creates, opens, and deletes files where permitted. |
-| Calculator | Native decimal/hex arithmetic, `+ - * /`, `& | ^ ~`, and bit shifts, with bounds and divide-by-zero checks. |
-| Text Editor | Bounded text editing with cursor navigation; opens a selected file and saves through the Phase 6 VFS when a writable disk is mounted. |
-| Clock | RTC-derived UTC time of day, scheduler uptime, stopwatch, and timer. |
-| Settings | Changes dark/light theme, accent color, and safe scheduler policies; shows the fixed display format. |
+| System Monitor | Reads real scheduler task states/ticks, CPU timer samples, context switches, uptime, heap use, interrupts, and block-device presence. Its chart uses recorded CPU samples. |
+| File Manager | Browses read-only TAR and writable disk volumes; previews names/sizes, creates, opens, and confirms deletion where permitted. |
+| Calculator | Mouse keypad and signed thousandth fixed-point `+ - * /` with negatives, decimals, percent, clear, and overflow checks. Programmer view retains unsigned 32-bit decimal/hex `& | ^ ~` and shifts. |
+| Text Editor | 511-byte multiline buffer, cursor/navigation, guest selection/clipboard, one-step undo/redo, Open/Save/Save As through Phase 6 VFS on writable disk. |
+| Clock | RTC-derived UTC time of day, scheduler uptime, independent stopwatch and countdown controls with remaining-time progress. |
+| Settings | Changes dark/light theme, accent color, and safe scheduler policies; saves appearance in `gui.cfg` when disk is writable. |
 
 The Architecture Lab now opens from the A dock icon. The native serial-shell
 `archlab` application and its remaining scope are in
@@ -72,7 +72,7 @@ make run-gui OUTPUT_DEV=2 DRIVE=apps/disc.tar \
 
 The desktop opens automatically. Focus the QEMU window and click the left
 app dock or the `SMKOS` launcher. Drag a window by its title, use the top
-right controls to minimize or close it, and drag its bottom right corner to
+right controls to minimize, maximize or close it, and drag its bottom right corner to
 resize. Click the `P` menu in the top panel for reboot/shutdown. The serial
 shell stays in the launching terminal; `gui` reports that the desktop is
 active. To test writable apps, attach a **disposable** block image with
@@ -97,5 +97,7 @@ The display is fixed at 640x480. GUI text is ASCII-only. The flat disk has
 no directories, so File Manager offers root-volume tabs instead of directory
 navigation. The desktop uses one of six worker slots and supports four
 windows. GUI terminal command capture is bounded to 512 bytes per command.
-Text selection, clipboard, resizable QEMU scanout, and persistent theme
-settings are not implemented. QEMU is not a cycle-accurate processor model.
+The editor has a guest-only clipboard and appearance settings can persist to
+disk. Resizable QEMU scanout, full programmer controls, and a desktop-wide
+clipboard are not implemented. See [GUI audit](GUI_FUNCTIONALITY_AUDIT.md).
+QEMU is not a cycle-accurate processor model.

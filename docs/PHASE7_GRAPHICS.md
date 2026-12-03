@@ -32,7 +32,8 @@ behavior and is usable when no GPU is attached.
 Each input device has a replenished VirtIO event queue. The guest records
 raw key press/release events, Shift/Ctrl/Alt/Caps modifier state, basic US
 ASCII text, absolute tablet coordinates, relative mouse movement, buttons,
-and wheel input in a bounded 32-event ring. `gui watch` consumes these
+and wheel input in a bounded 128-event ring, with a dropped-event counter in
+`P7_INFO`. `gui watch` consumes these
 events and moves a software cursor; pressing Esc returns to the serial
 prompt. It also returns after 2000 scheduler ticks. There is no host-side
 input simulation in the guest path.

@@ -13,6 +13,7 @@
 typedef struct {
     u32 available, width, height, stride, bytes_per_pixel, format;
     u32 gpu_commands, gpu_irqs, gpu_errors, keyboard, pointer;
+    u32 input_dropped;
 } P7DisplayInfo;
 /* kind: 1 raw key, 2 relative XY, 3 button, 4 absolute XY,
    5 wheel, 6 UTF-8-compatible ASCII text, 7 modifier mask. */

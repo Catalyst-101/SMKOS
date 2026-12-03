@@ -22,9 +22,23 @@ separately from inherited functionality.
   platform-specific. Keep hardware assumptions in platform code or the HAL.
 - Check bounds, alignment, overflow, and privilege before accessing memory.
   Kernel faults must not be hidden by advancing a faulting `mepc` blindly.
-- The planned GUI must render through a guest-driven graphics device and share
-  the kernel with the terminal. Distinguish measured architecture state from
+- The GUI must render through the guest VirtIO GPU and share the kernel with
+  the serial terminal. Distinguish measured architecture state from
   educational simulations; do not present QEMU as a cycle-accurate processor.
+
+## GUI development
+
+- Keep palette values in `kernel/phase8_draw.c`. Light mode is the default.
+  Draw icons and widgets in the RISC-V guest; host QMP scripts only test them.
+- Keep each pointer hit box aligned with its drawn control. Route events to
+  the topmost visible window, and preserve focus when a window is minimized,
+  closed, restored, or maximized.
+- Every visible action must work or explicitly explain why it is unavailable.
+  Use actual kernel telemetry for charts. Label Architecture Lab models as
+  simulations and keep live counters separate.
+- Check the 640x480 framebuffer bounds and the physical gap between front
+  and back buffers before increasing display resolution. Record actual QEMU
+  screenshots and exercise mouse and keyboard paths after GUI changes.
 
 ## Workflow
 

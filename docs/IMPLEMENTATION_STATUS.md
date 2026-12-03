@@ -1,13 +1,53 @@
 # SMKOS implementation status
 
-Updated 2026-12-02. Phases 1-9 are complete for their documented bounded
+Updated 2026-12-03. Phases 1-9 are complete for their documented bounded
 scope on the primary single-hart QEMU `virt` profile. Phase 10 has a separate
 working advanced RV32 profile for Supervisor Mode, Sv32, and up to four harts.
 Phase 11's regression, debugger-stub, ELF-inspection, stress, and release
 workflow is complete within the bounded checks described below. A feature
 inventory report has begun Phase 12 documentation; the broader final
 documentation and presentation package remains unfinished.
-This turn's changes are uncommitted.
+The GUI repair work described below is uncommitted.
+
+## GUI repair checkpoint, 2026-12-03
+
+The attached GUI redesign brief is in progress. The calculator's missing
+mouse handler was repaired with individual keypad hit boxes and a native
+signed fixed-point decimal engine, including percent, reciprocal and square.
+Its original programmer parser remains available. The default is now the
+requested light blue theme, with a dark
+alternative, native icon drawings, distinct lowercase/punctuation glyphs,
+and larger seven-segment calculator results. The System Monitor graph now
+uses 12 actual scheduler CPU samples. The VirtIO input event ring has 128
+entries and reports overflow instead of silently losing all evidence of it.
+
+Window focus and geometry now align with drawing; maximize/restore, Alt+Tab,
+Alt+F4 and a graceful four-window limit work. The editor now supports 511
+editable bytes, multiline cursor/navigation, Delete, selection, guest
+clipboard, one-step undo/redo, New, Open, Save and Save As, with clear file
+size and name limits. File Manager displays sizes, distinguishes read-only
+TAR from disk, and requires a second Delete click. Theme/accent settings are
+saved to `gui.cfg` when writable disk storage is available; QMP verified a
+fresh guest boot restored them. The GUI terminal now has local clear and
+Ctrl+C input cancellation.
+The Architecture Lab Performance action now responds at its visible button.
+
+Commands in the WSL native test copy: `make test TESTS=phase8_calc TEST_TIMEOUT=20`
+passed 13 assertions; `make test-gui` passed Phase 7 GPU,
+desktop QMP, calculator/editor QMP, Architecture Lab QMP and GUI stress;
+`make test-all` passed the complete primary, legacy, block, GUI, terminal
+apps, advanced, release and debugger-stub gates after an optimized-link
+repair to the calculator divider. `make inspect` passed and `readelf -A`
+confirmed 16-byte alignment and RV32IMA/Zicsr/Zifencei attributes. Genuine
+QMP screenshots are in `docs/screenshots/`. See
+[GUI test report](GUI_TEST_REPORT.md), [design system](GUI_DESIGN_SYSTEM.md),
+and [functionality audit](GUI_FUNCTIONALITY_AUDIT.md).
+
+The exact next task is to complete the remaining redesign brief: higher
+resolution with relocated framebuffers and adaptive layout, richer widget
+states and launcher, full programmer calculator controls, File Manager
+rename/copy/move, improved terminal integration, and the larger Architecture
+Lab navigation redesign. Keep the fixed 640x480 profile working throughout.
 
 ## Origin and profiles
 
@@ -63,7 +103,7 @@ available. `ipc-demo` exchanges real messages between two guest tasks;
 [Phase 6 system](PHASE6_SYSTEM.md) and [API](api.md).
 
 Phase 7 adds a native VirtIO GPU 2D control queue, 640x480 B8G8R8X8 guest
-framebuffers, a software renderer and original embedded bitmap font, and
+framebuffers, a software renderer and embedded bitmap font, and
 VirtIO keyboard/tablet input queues. The serial shell remains available with
 or without those devices. The Phase 7 diagnostic `gui`/`gui watch` path is
 superseded by the Phase 8 desktop when it is running. See
@@ -71,8 +111,8 @@ superseded by the Phase 8 desktop when it is running. See
 
 Phase 8 adds a graphical boot splash based on real device readiness, a native
 desktop that starts automatically when a GPU is attached, a four-window
-manager with mouse focus/move/minimize/restore/resize/close, centralized dark
-and light palettes, reusable guest widgets, and managed Terminal, System
+manager with mouse focus/move/minimize/restore/maximize/resize/close,
+centralized light and dark palettes, reusable guest widgets, and managed Terminal, System
 Monitor, File Manager, Calculator, Text Editor, Clock, and Settings views.
 The desktop is one scheduled User Mode task; the serial shell remains a
 separate live task. The graphical terminal calls the actual native shell
@@ -403,8 +443,9 @@ not independent graphical processes. Four windows can be live at once; the
 desktop occupies one of six worker task slots. The graphical terminal runs a
 bounded command subset; the serial shell remains the full interface. File
 Manager shows the TAR archive and flat disk as two root volumes; no directory
-hierarchy exists. The graphics font is ASCII only; selection, clipboard,
-dynamic display modes, and persistent theme/accent settings are not implemented.
+hierarchy exists. The graphics font is ASCII only; the editor now has
+guest-only selection and clipboard, and theme/accent can persist to writable
+disk. Dynamic display modes and full desktop-wide selection are not implemented.
 The Phase 9 lab is bounded: its simulated pipeline accepts up to 12 words and
 200 cycles, its heap simulation has 256 bytes, its cache backing store has
 1 KiB, and its event trace retains 16 records. The GUI shows a fixed cache
@@ -417,6 +458,5 @@ static User spaces, 16 cooperative jobs, and no general S-mode ELF loader,
 preemptive process scheduler, or desktop. These boundaries are detailed in
 [Phase 10 advanced profile](PHASE10_ADVANCED.md).
 
-The exact next task is to finish the broader Phase 12 documentation,
-presentation diagrams, and demonstration package when requested. The feature
-inventory report is complete; this remaining package was not done in this turn.
+The Phase 12 presentation package and the remaining GUI redesign work above
+are unfinished; the feature inventory report exists.

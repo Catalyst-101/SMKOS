@@ -7,6 +7,7 @@
 #include "memory.h"
 #include "scheduler.h"
 #include "phase9.h"
+#include "phase8_calc.h"
 
 #if defined(__riscv_atomic)
 extern char __stack_top[];
@@ -16,6 +17,11 @@ static u32 next_z, dragging, resizing, drag_dx, drag_dy;
 static u32 modifiers, stopwatch_start, stopwatch_active;
 static u32 last_clock_tick;
 static char editor_name[20]="notes";
+static char editor_clipboard[512],editor_undo[512],editor_redo[512];
+static u32 editor_clipboard_length,editor_undo_length,editor_undo_cursor;
+static u32 editor_redo_length,editor_redo_cursor,editor_undo_valid,editor_redo_valid;
+static u32 editor_select_anchor,editor_new_pending;
+static u32 file_delete_pending;
 static char terminal_log[32][56];
 static u8 terminal_log_color[32];
 static u32 terminal_count,terminal_scroll;
@@ -32,6 +38,7 @@ static u32 lab_model_registers[32];
 static const u32 lab_demo[6]={0x00500093U,0x00300113U,0x002081b3U,
     0x00302023U,0x00002203U,0x004182b3U};
 static void status(const char *s);
+static void editor_clear_selection(void);
 
 static void clear_bytes(void *p,u32 n)
 { for(u32 i=0;i<n;++i)((u8 *)p)[i]=0; }
@@ -207,6 +214,10 @@ static void terminal_command(void)
     copy_text(command,sizeof(command),desk.terminal_input);
     desk.terminal_input[0]=0;
     if(!command[0])return;
+    if(starts(command,"cls")||starts(command,"clear")){
+        terminal_count=terminal_scroll=0;sync_terminal();
+        status("TERMINAL CLEARED");return;
+    }
     if(terminal_history_count==8U){
         for(u32 i=1;i<8U;++i)
             copy_text(terminal_history[i-1],56,terminal_history[i]);
@@ -234,6 +245,13 @@ static void terminal_command(void)
 }
 static void refresh_stats(void)
 {
+    P7DisplayInfo display;
+    static u32 last_input_dropped;
+    if(!p6_call(P7_INFO,(u32)&display,0,0,0)&&
+       display.input_dropped!=last_input_dropped){
+        last_input_dropped=display.input_dropped;
+        status("INPUT QUEUE OVERFLOW");
+    }
     SchedulerSystemInfo sys;
     MemoryStats mem;
     HardwareStats hw;
@@ -242,6 +260,15 @@ static void refresh_stats(void)
         desk.uptime_ms=sys.total_ticks*sys.tick_ms;
         desk.cpu_percent=sys.cpu_utilization_percent;desk.switches=sys.context_switches;
         desk.policy=sys.policy;
+        if(!desk.timer_total_ticks){
+            desk.timer_total_ticks=sys.tick_ms?60000U/sys.tick_ms:3750U;
+            desk.timer_ticks=desk.timer_total_ticks;
+        }
+        if(desk.cpu_history_count==12U){
+            for(u32 i=1;i<12U;++i)desk.cpu_history[i-1U]=desk.cpu_history[i];
+            --desk.cpu_history_count;
+        }
+        desk.cpu_history[desk.cpu_history_count++]=sys.cpu_utilization_percent;
     }
     if(!p6_call(101,(u32)&mem,0,0,0)) {
         desk.heap_used=mem.heap_used_bytes;desk.heap_free=mem.heap_free_bytes;
@@ -333,12 +360,14 @@ static void refresh_stats(void)
 static void file_refresh(void)
 {
     desk.file_count=0;
-    for(u32 i=0;i<P8_FILES;++i)desk.files[i][0]=0;
+    for(u32 i=0;i<P8_FILES;++i){desk.files[i][0]=0;desk.file_sizes[i]=0;}
     for(u32 i=0;i<64U && desk.file_count<P8_FILES;++i){
         P6FileInfo info;
         if(p6_call(P6_LIST,i,(u32)&info,0,0))break;
-        if((desk.file_source==2U)==(info.source==2U))
-            copy_text(desk.files[desk.file_count++],20,info.name);
+        if((desk.file_source==2U)==(info.source==2U)){
+            copy_text(desk.files[desk.file_count],20,info.name);
+            desk.file_sizes[desk.file_count++]=info.size;
+        }
     }
     if(desk.file_selected>=desk.file_count)desk.file_selected=0;
 }
@@ -359,28 +388,254 @@ static void file_preview(void)
 }
 static void editor_load(const char *name)
 {
+    if(desk.editor_dirty){status("SAVE CHANGES BEFORE OPENING");return;}
+    P6FileInfo info;
+    if(p6_call(P6_STAT,(u32)name,(u32)&info,0,0)){
+        status("FILE NOT FOUND");return;
+    }
+    if(info.size>511U){status("EDITOR LIMIT: 511 BYTES");return;}
     u32 fd=0;
     if(p6_call(P6_OPEN,(u32)name,0,0,&fd)){status("FILE NOT FOUND");return;}
-    char bytes[255];u32 n=0;
-    if(!p6_call(P6_READ,fd,(u32)bytes,255,&n)) {
-        if(n>255)n=255;
+    char bytes[512];u32 n=0;
+    if(!p6_call(P6_READ,fd,(u32)bytes,511,&n)) {
+        if(n>511)n=511;
+        for(u32 i=0;i<n;++i)if((u8)bytes[i]<32U&&
+            bytes[i]!='\n'&&bytes[i]!='\t'){
+            p6_call(P6_CLOSE,fd,0,0,0);
+            status("BINARY FILE: EDITOR REJECTED");return;
+        }
         for(u32 i=0;i<n;++i)desk.editor[i]=bytes[i];
         desk.editor[n]=0;desk.editor_length=n;desk.editor_cursor=n;
-        copy_text(editor_name,sizeof(editor_name),name);status("FILE OPENED");
+        desk.editor_scroll_row=0;desk.editor_dirty=0;
+        desk.editor_select_start=desk.editor_select_end=n;
+        editor_undo_valid=editor_redo_valid=0;
+        copy_text(editor_name,sizeof(editor_name),name);
+        copy_text(desk.editor_name,sizeof(desk.editor_name),name);
+        status("FILE OPENED");
     }
     p6_call(P6_CLOSE,fd,0,0,0);
 }
-static void editor_save(void)
+static u32 editor_save(void)
 {
     u32 fd=0;
     if(p6_call(P6_OPEN,(u32)editor_name,P6_OPEN_CREATE|P6_OPEN_WRITE,0,&fd)) {
-        status("DISK UNAVAILABLE OR READ ONLY");return;
+        status("DISK UNAVAILABLE OR READ ONLY");return 0;
     }
     u32 written=0;
     u32 error=p6_call(P6_WRITE,fd,(u32)desk.editor,desk.editor_length,&written);
     p6_call(P6_CLOSE,fd,0,0,0);
-    status(!error && written==desk.editor_length ? "FILE SAVED" : "SAVE FAILED");
+    if(!error&&written==desk.editor_length){desk.editor_dirty=0;status("FILE SAVED");}
+    else status("SAVE FAILED");
     file_refresh();
+    return !error&&written==desk.editor_length;
+}
+static u32 editor_valid_name(const char *name)
+{
+    u32 n=length(name,20U);if(!n||n>=20U)return 0;
+    for(u32 i=0;i<n;++i){u8 c=(u8)name[i];
+        if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||
+             (c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'))return 0;
+    }
+    return 1;
+}
+static void editor_dialog(u32 mode)
+{
+    desk.editor_dialog_mode=mode;
+    copy_text(desk.editor_dialog_name,sizeof(desk.editor_dialog_name),
+              mode==2U?editor_name:"");
+    status(mode==1U?"TYPE A NAME AND PRESS ENTER TO OPEN":
+           "TYPE A NAME AND PRESS ENTER TO SAVE AS");
+}
+static void editor_dialog_apply(void)
+{
+    if(!editor_valid_name(desk.editor_dialog_name)){
+        status("NAME: LETTERS DIGITS DOT DASH _ ONLY");return;
+    }
+    if(desk.editor_dialog_mode==1U){
+        if(desk.editor_dirty){status("SAVE CHANGES BEFORE OPENING");return;}
+        editor_load(desk.editor_dialog_name);
+    }else if(desk.editor_dialog_mode==2U){
+        char old[20];copy_text(old,sizeof(old),editor_name);
+        copy_text(editor_name,sizeof(editor_name),desk.editor_dialog_name);
+        if(editor_save())
+            copy_text(desk.editor_name,sizeof(desk.editor_name),editor_name);
+        else copy_text(editor_name,sizeof(editor_name),old);
+    }
+    desk.editor_dialog_mode=0;
+}
+static void editor_new(void)
+{
+    if(desk.editor_dirty&&!editor_new_pending){
+        editor_new_pending=1;status("NEW AGAIN TO DISCARD CHANGES");return;
+    }
+    desk.editor[0]=0;desk.editor_length=desk.editor_cursor=0;
+    desk.editor_dirty=0;desk.editor_scroll_row=0;
+    copy_text(editor_name,sizeof(editor_name),"untitled");
+    copy_text(desk.editor_name,sizeof(desk.editor_name),"untitled");
+    editor_undo_valid=editor_redo_valid=editor_new_pending=0;
+    editor_clear_selection();status("NEW DOCUMENT");
+}
+static u32 editor_columns(void)
+{
+    if(desk.focused>=P8_WINDOWS)return 40U;
+    u32 w=desk.windows[desk.focused].width;
+    return w>64U?(w-64U)/6U:30U;
+}
+static void editor_rowcol(u32 position,u32 *row,u32 *col)
+{
+    u32 columns=editor_columns(),r=0,c=0;
+    for(u32 i=0;i<position&&i<desk.editor_length;++i){
+        if(desk.editor[i]=='\n'){++r;c=0;}
+        else if(++c>=columns){++r;c=0;}
+    }
+    *row=r;*col=c;
+}
+static u32 editor_position(u32 wanted_row,u32 wanted_col)
+{
+    u32 row=0,col=0,columns=editor_columns();
+    for(u32 i=0;i<=desk.editor_length;++i){
+        if(row==wanted_row&&(col>=wanted_col||i==desk.editor_length||
+           desk.editor[i]=='\n'))return i;
+        if(i==desk.editor_length)break;
+        if(desk.editor[i]=='\n'){++row;col=0;}
+        else if(++col>=columns){++row;col=0;}
+    }
+    return desk.editor_length;
+}
+static void editor_visible(void)
+{
+    u32 row,col;editor_rowcol(desk.editor_cursor,&row,&col);
+    u32 height=desk.focused<P8_WINDOWS?desk.windows[desk.focused].height:330U;
+    u32 rows=height>126U?(height-126U)/14U:8U;
+    if(row<desk.editor_scroll_row)desk.editor_scroll_row=row;
+    if(row>=desk.editor_scroll_row+rows)desk.editor_scroll_row=row-rows+1U;
+}
+static u32 editor_selected(void)
+{return desk.editor_select_start!=desk.editor_select_end;}
+static void editor_clear_selection(void)
+{desk.editor_select_start=desk.editor_select_end=desk.editor_cursor;}
+static void editor_snapshot(void)
+{
+    copy_bytes(editor_undo,desk.editor,desk.editor_length+1U);
+    editor_undo_length=desk.editor_length;editor_undo_cursor=desk.editor_cursor;
+    editor_undo_valid=1;editor_redo_valid=0;
+}
+static void editor_delete_selection(void)
+{
+    if(!editor_selected())return;
+    u32 a=desk.editor_select_start,b=desk.editor_select_end;
+    if(a>b){u32 temp=a;a=b;b=temp;}
+    for(u32 i=b;i<=desk.editor_length;++i)desk.editor[a+i-b]=desk.editor[i];
+    desk.editor_length-=b-a;desk.editor_cursor=a;editor_clear_selection();
+    desk.editor_dirty=1;
+}
+static void editor_insert(u32 c)
+{
+    if(desk.editor_length>=511U&&!editor_selected()){
+        status("DOCUMENT LIMIT: 511 BYTES");return;
+    }
+    editor_snapshot();editor_delete_selection();
+    u32 pos=desk.editor_cursor,n=desk.editor_length;
+    for(u32 i=n+1U;i>pos;--i)desk.editor[i]=desk.editor[i-1U];
+    desk.editor[pos]=(char)c;++desk.editor_length;++desk.editor_cursor;
+    desk.editor_dirty=1;editor_clear_selection();editor_visible();
+}
+static void editor_remove(u32 backspace)
+{
+    if(!editor_selected()&&((backspace&&!desk.editor_cursor)||
+       (!backspace&&desk.editor_cursor==desk.editor_length)))return;
+    editor_snapshot();
+    if(editor_selected())editor_delete_selection();
+    else{
+        u32 pos=desk.editor_cursor-(backspace?1U:0U);
+        for(u32 i=pos+1U;i<=desk.editor_length;++i)desk.editor[i-1U]=desk.editor[i];
+        --desk.editor_length;desk.editor_cursor=pos;desk.editor_dirty=1;
+    }
+    editor_clear_selection();editor_visible();
+}
+static void editor_move(u32 position,u32 selecting)
+{
+    if(position>desk.editor_length)position=desk.editor_length;
+    if(selecting){
+        if(!editor_selected())editor_select_anchor=desk.editor_cursor;
+        desk.editor_cursor=position;
+        desk.editor_select_start=editor_select_anchor;
+        desk.editor_select_end=position;
+    }else{desk.editor_cursor=position;editor_clear_selection();}
+    editor_visible();
+}
+static void editor_copy(void)
+{
+    if(!editor_selected())return;
+    u32 a=desk.editor_select_start,b=desk.editor_select_end;
+    if(a>b){u32 temp=a;a=b;b=temp;}
+    editor_clipboard_length=b-a;
+    copy_bytes(editor_clipboard,desk.editor+a,editor_clipboard_length);
+    editor_clipboard[editor_clipboard_length]=0;
+    status("COPIED TO GUEST CLIPBOARD");
+}
+static void editor_paste(void)
+{
+    if(!editor_clipboard_length)return;
+    u32 selection=editor_selected()?
+        (desk.editor_select_start>desk.editor_select_end?
+         desk.editor_select_start-desk.editor_select_end:
+         desk.editor_select_end-desk.editor_select_start):0U;
+    if(desk.editor_length-selection+editor_clipboard_length>511U){
+        status("PASTE EXCEEDS 511 BYTE LIMIT");return;
+    }
+    editor_snapshot();editor_delete_selection();
+    u32 pos=desk.editor_cursor,n=desk.editor_length;
+    for(u32 i=n+1U;i>pos;--i)desk.editor[i+editor_clipboard_length-1U]=desk.editor[i-1U];
+    copy_bytes(desk.editor+pos,editor_clipboard,editor_clipboard_length);
+    desk.editor_length+=editor_clipboard_length;
+    desk.editor_cursor+=editor_clipboard_length;
+    desk.editor_dirty=1;editor_clear_selection();editor_visible();
+}
+static void editor_restore(u32 redo)
+{
+    char *source=redo?editor_redo:editor_undo;
+    u32 valid=redo?editor_redo_valid:editor_undo_valid;
+    if(!valid)return;
+    char *target=redo?editor_undo:editor_redo;
+    copy_bytes(target,desk.editor,desk.editor_length+1U);
+    if(redo){editor_undo_length=desk.editor_length;editor_undo_cursor=desk.editor_cursor;
+        editor_undo_valid=1;}
+    else{editor_redo_length=desk.editor_length;editor_redo_cursor=desk.editor_cursor;
+        editor_redo_valid=1;}
+    u32 n=redo?editor_redo_length:editor_undo_length;
+    desk.editor_length=n;desk.editor_cursor=redo?editor_redo_cursor:editor_undo_cursor;
+    copy_bytes(desk.editor,source,n+1U);
+    if(redo)editor_redo_valid=0;else editor_undo_valid=0;
+    desk.editor_dirty=1;editor_clear_selection();editor_visible();
+}
+static void settings_load(void)
+{
+    static const char name[]="gui.cfg";
+    u32 fd=0;
+    if(p6_call(P6_OPEN,(u32)name,0,0,&fd))return;
+    char bytes[4];u32 n=0;
+    if(!p6_call(P6_READ,fd,(u32)bytes,3U,&n)&&n==3U&&
+       bytes[0]=='G'&&(bytes[1]=='0'||bytes[1]=='1')&&
+       bytes[2]>='0'&&bytes[2]<='2'){
+        desk.theme=(u32)(bytes[1]-'0');
+        desk.accent_choice=(u32)(bytes[2]-'0');
+    }
+    p6_call(P6_CLOSE,fd,0,0,0);
+}
+static void settings_save(void)
+{
+    static const char name[]="gui.cfg";
+    char bytes[3]={'G',(char)('0'+desk.theme),
+                   (char)('0'+desk.accent_choice)};
+    u32 fd=0,written=0;
+    if(p6_call(P6_OPEN,(u32)name,P6_OPEN_CREATE|P6_OPEN_WRITE,0,&fd)){
+        status("APPLIES THIS SESSION ONLY");return;
+    }
+    u32 error=p6_call(P6_WRITE,fd,(u32)bytes,3U,&written);
+    p6_call(P6_CLOSE,fd,0,0,0);
+    status(!error&&written==3U?"SETTINGS SAVED TO DISK":
+           "APPLIES THIS SESSION ONLY");
 }
 static u32 parse_number(const char *s,u32 *index,u32 *value)
 {
@@ -397,7 +652,7 @@ static u32 parse_number(const char *s,u32 *index,u32 *value)
     }
     if(!digits)return 0;*index=i;*value=result;return 1;
 }
-static void calculate(void)
+static void calculate_programmer(void)
 {
     const char *s=desk.calculator_input;u32 i=0,a=0,b=0,out=0;
     if(s[0]=='~'){
@@ -432,7 +687,114 @@ static void calculate(void)
 invalid:
     copy_text(desk.calculator_result,48,"INVALID EXPRESSION");
 }
+static void calculate(void)
+{
+    if(desk.calculator_mode)calculate_programmer();
+    else p8_calc_decimal(desk.calculator_input,desk.calculator_result,
+                         sizeof(desk.calculator_result));
+}
+static void calculator_commit(void)
+{
+    calculate();
+    if(!desk.calculator_mode&&
+       (desk.calculator_result[0]=='-'||
+        (desk.calculator_result[0]>='0'&&desk.calculator_result[0]<='9')))
+        copy_text(desk.calculator_input,sizeof(desk.calculator_input),
+                  desk.calculator_result);
+}
+static void calculator_key(const char *key)
+{
+    char *input=desk.calculator_input;
+    u32 n=length(input,sizeof(desk.calculator_input));
+    if(key[0]=='C'&&key[1]=='L'){input[0]=0;desk.calculator_result[0]=0;return;}
+    if(key[0]=='C'&&key[1]=='E'){
+        u32 start=n;
+        while(start&&input[start-1U]!='+'&&input[start-1U]!='*'&&
+              input[start-1U]!='/'&&input[start-1U]!='-'&&
+              input[start-1U]!='&'&&input[start-1U]!='|'&&
+              input[start-1U]!='^')--start;
+        input[start]=0;return;
+    }
+    if(key[0]=='<'&&key[1]==0){if(n)input[n-1U]=0;return;}
+    if(key[0]=='='&&key[1]==0){
+        calculator_commit();
+        return;
+    }
+    if(key[0]=='+'&&key[1]=='/'){ /* sign of the current operand */
+        if(!n){input[0]='-';input[1]=0;return;}
+        u32 start=n;
+        while(start && input[start-1U]!='+'&&input[start-1U]!='*'&&
+              input[start-1U]!='/'&&input[start-1U]!='-')--start;
+        if(start&&input[start-1U]=='-'&&
+           (start==1U||input[start-2U]=='+'||input[start-2U]=='-'||
+            input[start-2U]=='*'||input[start-2U]=='/'))--start;
+        if(input[start]=='-'){
+            for(u32 i=start;i<n;++i)input[i]=input[i+1U];
+        }else if(n+1U<sizeof(desk.calculator_input)){
+            for(u32 i=n+1U;i>start;--i)input[i]=input[i-1U];
+            input[start]='-';
+        }
+        return;
+    }
+    if(key[0]=='%'&&key[1]==0){
+        if(n+4U<sizeof(desk.calculator_input)){
+            input[n++]='/';input[n++]='1';input[n++]='0';input[n++]='0';input[n]=0;
+            calculator_commit();
+        }
+        return;
+    }
+    if(key[0]=='0'&&key[1]=='0'){
+        if(n+2U<sizeof(desk.calculator_input)){
+            input[n++]='0';input[n++]='0';input[n]=0;
+        }
+        return;
+    }
+    if((key[0]=='1'&&key[1]=='/')||(key[0]=='S'&&key[1]=='Q')){
+        char value[48],expression[48];u32 used=0;
+        if(p8_calc_decimal(input,value,sizeof(value))) {
+            copy_text(desk.calculator_result,48,"ENTER A NUMBER FIRST");return;
+        }
+        expression[0]=0;
+        if(key[0]=='1')append_text(expression,48,&used,"1/");
+        append_text(expression,48,&used,value);
+        if(key[0]=='S'){append_text(expression,48,&used,"*");
+            append_text(expression,48,&used,value);}
+        copy_text(input,sizeof(desk.calculator_input),expression);
+        calculator_commit();return;
+    }
+    if(desk.calculator_mode&&key[1]==0&&
+       ((key[0]>='A'&&key[0]<='F')||
+        (key[0]>='a'&&key[0]<='f'))&&
+       (n==0U||input[n-1U]=='+'||input[n-1U]=='-'||
+        input[n-1U]=='*'||input[n-1U]=='/'||input[n-1U]=='&'||
+        input[n-1U]=='|'||input[n-1U]=='^'||input[n-1U]=='~')){
+        if(n+3U>=sizeof(desk.calculator_input))return;
+        input[n++]='0';input[n++]='x';input[n]=0;
+    }
+    if(key[0]=='.'&&key[1]==0){
+        for(u32 i=n;i;){
+            char c=input[--i];if(c=='.')return;
+            if(c=='+'||c=='-'||c=='*'||c=='/')break;
+        }
+    }
+    if(key[1]==0&&n+1U<sizeof(desk.calculator_input)){
+        input[n]=key[0];input[n+1U]=0;
+    }
+}
 static u32 max_z(void) { return ++next_z; }
+static void focus_top(void)
+{
+    u32 best=P8_WINDOWS;
+    for(u32 i=0;i<P8_WINDOWS;++i)if(desk.windows[i].app&&
+        !desk.windows[i].minimized&&
+        (best==P8_WINDOWS||desk.windows[i].z>desk.windows[best].z))best=i;
+    desk.focused=best;
+}
+static void close_window(u32 slot)
+{
+    desk.windows[slot].app=0;dragging=resizing=0;
+    focus_top();status("WINDOW CLOSED");
+}
 static void open_app(u32 app)
 {
     for(u32 i=0;i<P8_WINDOWS;++i)if(desk.windows[i].app==app) {
@@ -442,13 +804,14 @@ static void open_app(u32 app)
     u32 slot=P8_WINDOWS;
     for(u32 i=0;i<P8_WINDOWS;++i)if(!desk.windows[i].app){slot=i;break;}
     if(slot==P8_WINDOWS){
-        slot=0;for(u32 i=1;i<P8_WINDOWS;++i)
-            if(desk.windows[i].z<desk.windows[slot].z)slot=i;
+        status("CLOSE A WINDOW TO OPEN ANOTHER");return;
     }
     P8Window *w=&desk.windows[slot];w->app=app;
     w->x=90U+(slot%3U)*35U;w->y=52U+(slot%3U)*29U;
     w->width=app==P8_MONITOR?360U:450U;w->height=app==P8_MONITOR?300U:330U;
-    w->minimized=0;w->z=max_z();desk.focused=slot;
+    if(w->x+w->width>640U)w->x=640U-w->width;
+    if(w->y+w->height>446U)w->y=446U-w->height;
+    w->minimized=0;w->maximized=0;w->z=max_z();desk.focused=slot;
     if(app==P8_FILES_APP)file_refresh();
 }
 static u32 inside(u32 x,u32 y,u32 left,u32 top,u32 w,u32 h)
@@ -458,27 +821,45 @@ static void click_window(u32 slot,u32 x,u32 y)
     P8Window *w=&desk.windows[slot];
     desk.focused=slot;w->z=max_z();
     if(inside(x,y,w->x+w->width-25U,w->y+5U,18,18)) {
-        w->app=0;status("WINDOW CLOSED");return;
+        close_window(slot);return;
     }
     if(inside(x,y,w->x+w->width-47U,w->y+5U,18,18)) {
-        w->minimized=1;status("WINDOW MINIMIZED");return;
+        w->minimized=1;focus_top();status("WINDOW MINIMIZED");return;
+    }
+    if(inside(x,y,w->x+w->width-69U,w->y+5U,18,18)) {
+        if(w->maximized){
+            w->x=w->restore_x;w->y=w->restore_y;
+            w->width=w->restore_width;w->height=w->restore_height;
+            w->maximized=0;status("WINDOW RESTORED");
+        }else{
+            w->restore_x=w->x;w->restore_y=w->y;
+            w->restore_width=w->width;w->restore_height=w->height;
+            w->x=72U;w->y=34U;w->width=568U;w->height=412U;
+            w->maximized=1;status("WINDOW MAXIMIZED");
+        }
+        return;
     }
     if(inside(x,y,w->x+w->width-13U,w->y+w->height-13U,13,13)) {
+        if(w->maximized)return;
         resizing=slot+1U;
         drag_dx=w->x+w->width-x;drag_dy=w->y+w->height-y;return;
     }
     if(inside(x,y,w->x,w->y,w->width,28)) {
+        if(w->maximized)return;
         dragging=slot+1U;drag_dx=x-w->x;drag_dy=y-w->y;return;
     }
     u32 rx=x-w->x,ry=y-w->y;
     if(w->app==P8_FILES_APP) {
         if(ry>=38U && ry<62U){
             desk.file_source=rx<110U?0U:2U;
-            desk.file_selected=0;file_refresh();file_preview();
+            desk.file_selected=0;file_delete_pending=0;
+            file_refresh();file_preview();
         }else if(ry>=69U && ry<213U){u32 item=(ry-69U)/18U;
-            if(item<desk.file_count){desk.file_selected=item;file_preview();}}
+            if(item<desk.file_count){desk.file_selected=item;
+                file_delete_pending=0;file_preview();}}
         else if(ry>=w->height-32U && ry<w->height-10U){
             if(rx<90U){
+                if(desk.file_source!=2U){status("SELECT DISK TO CREATE");return;}
                 static u32 serial=1;char digits[16];decimal(serial++,digits,sizeof(digits));
                 char name[20]="new";u32 n=3;for(u32 j=0;digits[j] && n<19U;++j)name[n++]=digits[j];name[n]=0;
                 u32 fd=0;if(!p6_call(P6_OPEN,(u32)name,3,0,&fd)){
@@ -488,33 +869,86 @@ static void click_window(u32 slot,u32 x,u32 y)
             }else if(rx<170U){
                 if(desk.file_count){editor_load(desk.files[desk.file_selected]);open_app(P8_EDITOR);}
             }else if(rx<250U){
+                if(desk.file_source!=2U){status("ARCHIVE IS READ ONLY");return;}
+                if(!file_delete_pending){file_delete_pending=1;
+                    status("CLICK DELETE AGAIN TO CONFIRM");return;}
+                file_delete_pending=0;
                 if(desk.file_count && !p6_call(P6_REMOVE,(u32)desk.files[desk.file_selected],0,0,0)){
                     status("FILE DELETED");file_refresh();file_preview();
                 }else status("DELETE DENIED");
             }
         }
-    }else if(w->app==P8_EDITOR && ry>=w->height-34U){
-        if(rx<82U)editor_load(editor_name);
-        else if(rx<154U)editor_save();
-    }else if(w->app==P8_CLOCK && ry>=151U && ry<185U){
-        if(rx<106U){
-            stopwatch_active^=1U;
-            stopwatch_start=desk.ticks-desk.stopwatch_ticks;
-            if(!desk.timer_ticks)desk.timer_ticks=desk.tick_ms ? 60000U/desk.tick_ms : 1U;
-            desk.timer_running=stopwatch_active;
-            status("STOPWATCH AND TIMER TOGGLED");
+    }else if(w->app==P8_CALCULATOR){
+        if(ry>=38U&&ry<58U){
+            if(rx>=14U&&rx<100U)desk.calculator_mode=0;
+            else if(rx>=104U&&rx<190U)desk.calculator_mode=1;
+        }else if(ry>=129U&&ry<303U){
+            static const char *const standard[6][4]={
+                {"CLR","CE","<","/"},{"7","8","9","*"},
+                {"4","5","6","-"},{"1","2","3","+"},
+                {"+/-","0",".","="},{"%","00","1/x","SQ"}};
+            static const char *const programmer[6][4]={
+                {"CLR","CE","<","~"},{"7","8","9","&"},
+                {"4","5","6","|"},{"1","2","3","^"},
+                {"A","0","B","="},{"C","D","E","F"}};
+            u32 row=(ry-129U)/29U,col=(rx-14U)/104U;
+            if(rx>=14U&&row<6U&&col<4U&&
+               (rx-14U)%104U<100U&& (ry-129U)%29U<25U)
+                calculator_key(desk.calculator_mode?programmer[row][col]:standard[row][col]);
         }
-        else if(rx<190U){stopwatch_active=0;desk.stopwatch_ticks=0;desk.timer_running=0;
-            desk.timer_ticks=0;status("CLOCK RESET");}
+    }else if(w->app==P8_EDITOR){
+        if(ry>=w->height-34U){
+            if(rx<82U)editor_dialog(1U);
+            else if(rx<154U)editor_save();
+            else if(rx<228U)editor_new();
+            else if(rx<312U)editor_dialog(2U);
+        }else if(ry>=65U&&ry<w->height-67U){
+            if(desk.editor_dialog_mode)return;
+            u32 row=desk.editor_scroll_row+(ry-65U)/14U;
+            u32 col=rx>22U?(rx-22U)/6U:0U;
+            editor_move(editor_position(row,col),0);
+        }
+    }else if(w->app==P8_CLOCK){
+        u32 minute=desk.tick_ms?60000U/desk.tick_ms:3750U;
+        if(ry>=151U&&ry<176U){
+            if(rx>=14U&&rx<104U){
+                stopwatch_active^=1U;
+                stopwatch_start=desk.ticks-desk.stopwatch_ticks;
+                status(stopwatch_active?"STOPWATCH RUNNING":"STOPWATCH PAUSED");
+            }else if(rx>=112U&&rx<184U){
+                stopwatch_active=0;desk.stopwatch_ticks=0;
+                status("STOPWATCH RESET");
+            }
+        }else if(ry>=184U&&ry<209U){
+            if(rx>=14U&&rx<104U){
+                if(!desk.timer_ticks)desk.timer_ticks=desk.timer_total_ticks;
+                desk.timer_running^=1U;
+                status(desk.timer_running?"COUNTDOWN RUNNING":"COUNTDOWN PAUSED");
+            }else if(rx>=112U&&rx<184U){
+                desk.timer_running=0;desk.timer_ticks=desk.timer_total_ticks;
+                status("COUNTDOWN RESET");
+            }
+        }else if(ry>=217U&&ry<242U){
+            if(rx>=14U&&rx<104U&&desk.timer_total_ticks<=60U*minute){
+                desk.timer_total_ticks+=minute;
+                desk.timer_ticks+=minute;
+                status("COUNTDOWN PLUS ONE MINUTE");
+            }else if(rx>=112U&&rx<184U&&desk.timer_total_ticks>minute){
+                desk.timer_total_ticks-=minute;
+                desk.timer_ticks=desk.timer_ticks>minute?
+                    desk.timer_ticks-minute:0U;
+                status("COUNTDOWN MINUS ONE MINUTE");
+            }
+        }
     }else if(w->app==P8_SETTINGS){
-        if(ry>=58U && ry<80U){desk.theme^=1U;status("THEME CHANGED");}
+        if(ry>=58U && ry<80U){desk.theme^=1U;settings_save();}
         else if(ry>=83U && ry<103U){
             if(!p6_call(93,0,0,0,0)){desk.policy=0;status("ROUND ROBIN ACTIVE");}
         }else if(ry>=104U && ry<125U){
             if(!p6_call(93,3,0,0,0)){desk.policy=3;status("PREEMPTIVE ACTIVE");}
         }else if(ry>=128U && ry<148U){
             desk.accent_choice=rx<190U?0U:rx<310U?1U:2U;
-            status("ACCENT COLOR CHANGED");
+            settings_save();
         }
     }else if(w->app==P8_ARCH_LAB){
         if(ry>=38U&&ry<61U){
@@ -591,7 +1025,8 @@ static void click_window(u32 slot,u32 x,u32 y)
                 else if(rx>=374U)desk.lab_page=3U;
             }else if((desk.lab_page==7U&&ry>=253U&&ry<277U)||
                      (desk.lab_page==6U&&ry>=248U&&ry<272U)||
-                     (desk.lab_page!=7U&&ry>=232U&&ry<256U)){
+                     (desk.lab_page==8U&&ry>=201U&&ry<225U)||
+                     (desk.lab_page==9U&&ry>=232U&&ry<256U)){
                 if(desk.lab_page==6U){
                     if(rx>=14U&&rx<194U){
                         u32 actual=rx<104U?1U:0U;
@@ -687,7 +1122,8 @@ static void move_cursor(u32 x,u32 y)
         w->x=nx;w->y=ny;
     }else if(resizing){P8Window *w=&desk.windows[resizing-1U];
         u32 nw=x+drag_dx-w->x,nh=y+drag_dy-w->y;
-        if(nw<280U)nw=280U;if(nh<210U)nh=210U;
+        u32 min_width=w->app==P8_EDITOR?400U:280U;
+        if(nw<min_width)nw=min_width;if(nh<210U)nh=210U;
         if(nw>640U-w->x)nw=640U-w->x;
         if(nh>446U-w->y)nh=446U-w->y;
         w->width=nw;w->height=nh;
@@ -700,20 +1136,23 @@ static void key_text(u32 c)
     if(app==P8_TERMINAL || app==P8_CALCULATOR){
         char *buffer=app==P8_TERMINAL?desk.terminal_input:desk.calculator_input;
         u32 cap=app==P8_TERMINAL?56U:48U,n=length(buffer,cap);
-        if(c=='\n'){if(app==P8_TERMINAL)terminal_command();else calculate();}
+        if(c=='\n'){if(app==P8_TERMINAL)terminal_command();else calculator_commit();}
         else if(c=='\b'){if(n)buffer[n-1U]=0;}
+        else if(app==P8_CALCULATOR&&c=='=')calculator_key("=");
         else if(c>=32U && c<=126U && n+1U<cap){buffer[n]=(char)c;buffer[n+1U]=0;}
     }else if(app==P8_EDITOR){
-        u32 n=desk.editor_length,pos=desk.editor_cursor;
-        if(c=='\b'){if(pos){for(u32 i=pos;i<=n;++i)desk.editor[i-1U]=desk.editor[i];
-            --desk.editor_cursor;--desk.editor_length;}}
-        else if(c>=32U && c<=126U && n<254U){
-            for(u32 i=n+1U;i>pos;--i)desk.editor[i]=desk.editor[i-1U];
-            desk.editor[pos]=(char)c;++desk.editor_length;++desk.editor_cursor;
-        }else if(c=='\n' && n<254U){
-            for(u32 i=n+1U;i>pos;--i)desk.editor[i]=desk.editor[i-1U];
-            desk.editor[pos]='\n';++desk.editor_length;++desk.editor_cursor;
+        if(desk.editor_dialog_mode){
+            u32 n=length(desk.editor_dialog_name,sizeof(desk.editor_dialog_name));
+            if(c=='\n')editor_dialog_apply();
+            else if(c=='\b'){if(n)desk.editor_dialog_name[n-1U]=0;}
+            else if(c>=32U&&c<=126U&&n+1U<sizeof(desk.editor_dialog_name)){
+                desk.editor_dialog_name[n]=(char)c;
+                desk.editor_dialog_name[n+1U]=0;
+            }
+            return;
         }
+        if(c=='\b')editor_remove(1);
+        else if(c=='\n'||(c>=32U&&c<=126U))editor_insert(c);
     }else if(app==P8_ARCH_LAB&&desk.lab_page==2U){
         u32 n=length(desk.lab_input,sizeof(desk.lab_input));
         if(c=='\b'){if(n)desk.lab_input[n-1U]=0;}
@@ -745,8 +1184,25 @@ static void handle_event(const P7InputEvent *e)
     if(e->kind==7U)modifiers=e->value;
     else if(e->kind==6U)key_text(e->value);
     else if(e->kind==1U && e->value==1U){
-        if(e->code==1U){desk.launcher=desk.power_menu=0;}
+        if(e->code==1U){desk.launcher=desk.power_menu=0;
+            desk.editor_dialog_mode=0;}
+        if((modifiers&4U)&&e->code==62U&&desk.focused<P8_WINDOWS){
+            close_window(desk.focused);return;
+        }
+        if((modifiers&4U)&&e->code==15U){
+            u32 target=P8_WINDOWS,best=0;
+            for(u32 i=0;i<P8_WINDOWS;++i)if(desk.windows[i].app&&
+                !desk.windows[i].minimized&&i!=desk.focused&&
+                (target==P8_WINDOWS||desk.windows[i].z>best)){
+                    target=i;best=desk.windows[i].z;
+                }
+            if(target<P8_WINDOWS){desk.focused=target;desk.windows[target].z=max_z();}
+            return;
+        }
         if(desk.focused<P8_WINDOWS && desk.windows[desk.focused].app==P8_TERMINAL){
+            if((modifiers&2U)&&e->code==46U){
+                desk.terminal_input[0]=0;status("COMMAND INPUT CANCELLED");return;
+            }
             if(e->code==103U && terminal_history_cursor){
                 --terminal_history_cursor;
                 copy_text(desk.terminal_input,sizeof(desk.terminal_input),
@@ -760,9 +1216,39 @@ static void handle_event(const P7InputEvent *e)
             }
         }
         if(desk.focused<P8_WINDOWS && desk.windows[desk.focused].app==P8_EDITOR){
-            if(e->code==31U && (modifiers&2U))editor_save();
-            if(e->code==105U && desk.editor_cursor)--desk.editor_cursor;
-            if(e->code==106U && desk.editor_cursor<desk.editor_length)++desk.editor_cursor;
+            if(desk.editor_dialog_mode)return;
+            if(modifiers&2U){
+                if(e->code==31U){
+                    if(modifiers&1U)editor_dialog(2U);
+                    else editor_save();return;
+                }
+                if(e->code==24U){editor_dialog(1U);return;}
+                if(e->code==30U){desk.editor_select_start=0;
+                    desk.editor_select_end=desk.editor_length;
+                    desk.editor_cursor=desk.editor_length;return;}
+                if(e->code==46U){editor_copy();return;}
+                if(e->code==45U){if(editor_selected()){editor_copy();editor_remove(0);}return;}
+                if(e->code==47U){editor_paste();return;}
+                if(e->code==44U){editor_restore(0);return;}
+                if(e->code==21U){editor_restore(1);return;}
+                if(e->code==49U){
+                    editor_new();return;
+                }
+            }
+            if(e->code==111U){editor_remove(0);return;}
+            if(e->code==15U){editor_insert(' ');editor_insert(' ');
+                editor_insert(' ');editor_insert(' ');return;}
+            u32 row,col;editor_rowcol(desk.editor_cursor,&row,&col);
+            if(e->code==105U&&desk.editor_cursor)
+                editor_move(desk.editor_cursor-1U,modifiers&1U);
+            else if(e->code==106U&&desk.editor_cursor<desk.editor_length)
+                editor_move(desk.editor_cursor+1U,modifiers&1U);
+            else if(e->code==103U&&row)
+                editor_move(editor_position(row-1U,col),modifiers&1U);
+            else if(e->code==108U)
+                editor_move(editor_position(row+1U,col),modifiers&1U);
+            else if(e->code==102U)editor_move(editor_position(row,0),modifiers&1U);
+            else if(e->code==107U)editor_move(editor_position(row,0xffffffffU),modifiers&1U);
         }
     }else if(e->kind==4U){
         u32 x=desk.cursor_x,y=desk.cursor_y;
@@ -797,6 +1283,8 @@ static void desktop_task(void)
 {
     clear_bytes(&desk,sizeof(desk));
     terminal_count=terminal_scroll=terminal_history_count=terminal_history_cursor=0;
+    copy_text(desk.editor_name,sizeof(desk.editor_name),editor_name);
+    settings_load();
     lab_reset();
     desk.cursor_x=320;desk.cursor_y=240;
     desk.focused=0;next_z=0;

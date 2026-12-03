@@ -21,7 +21,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8 phase9 phase11_memmove phase11_stress
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8 phase8_calc phase9 phase11_memmove phase11_stress
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -204,6 +204,7 @@ test-gui:
 	$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC)
 	$(MAKE) test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20
 	python3 tests/phase8_qmp.py
+	python3 tests/gui_rework_qmp.py
 	python3 tests/phase9_qmp.py
 	python3 tests/phase11_gui_stress.py
 

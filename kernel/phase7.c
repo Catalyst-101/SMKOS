@@ -61,9 +61,11 @@ static Used gpu_used __attribute__((section(".kernel_private"), aligned(4)));
 static u32 gpu_req[20] __attribute__((section(".kernel_private"), aligned(16)));
 static u32 gpu_resp[106] __attribute__((section(".kernel_private"), aligned(16)));
 static InputDevice input_dev[2] __attribute__((section(".kernel_private"), aligned(16)));
-static P7InputEvent input_ring[32] __attribute__((section(".kernel_private")));
+#define INPUT_RING_SIZE 128U
+static P7InputEvent input_ring[INPUT_RING_SIZE] __attribute__((section(".kernel_private")));
 static u32 input_head __attribute__((section(".kernel_private")));
 static u32 input_tail __attribute__((section(".kernel_private")));
+static u32 input_dropped __attribute__((section(".kernel_private")));
 static u32 gpu_base __attribute__((section(".kernel_private")));
 static u32 gpu_irq_line __attribute__((section(".kernel_private")));
 static u32 gpu_live __attribute__((section(".kernel_private")));
@@ -201,7 +203,7 @@ static void input_setup(InputDevice *d, u32 base)
 void phase7_init(void)
 {
     gpu_base = gpu_live = gpu_commands = gpu_errors = gpu_irqs = gpu_fence = 0;
-    input_head = input_tail = cursor_x = cursor_y = modifiers = 0;
+    input_head = input_tail = cursor_x = cursor_y = modifiers = input_dropped = 0;
     for (u32 i = 0; i < 2U; ++i) input_dev[i].base = 0;
     gpu_setup();
     input_setup(&input_dev[0], discover(INPUT_ID, 0));
@@ -211,8 +213,8 @@ void phase7_init(void)
 }
 static void push_event(u32 kind, u32 code, u32 value)
 {
-    u32 next = (input_tail + 1U) % 32U;
-    if (next == input_head) return;
+    u32 next = (input_tail + 1U) % INPUT_RING_SIZE;
+    if (next == input_head) { ++input_dropped; return; }
     input_ring[input_tail].kind = kind;
     input_ring[input_tail].code = code;
     input_ring[input_tail].value = value;
@@ -345,6 +347,7 @@ void phase7_ecall(u32 *frame)
         p->gpu_commands = gpu_commands; p->gpu_irqs = gpu_irqs;
         p->gpu_errors = gpu_errors; p->keyboard = keyboard_present;
         p->pointer = pointer_present;
+        p->input_dropped = input_dropped;
     } else if (id == P7_DRAW_DEMO) {
         if (!gpu_live) { frame[15] = 6; return; }
         p7_draw_demo();
@@ -353,7 +356,7 @@ void phase7_ecall(u32 *frame)
         if (!user_write(a, sizeof(P7InputEvent))) { frame[15] = 4; return; }
         if (input_head == input_tail) { frame[15] = 6; return; }
         *(P7InputEvent *)a = input_ring[input_head];
-        input_head = (input_head + 1U) % 32U;
+        input_head = (input_head + 1U) % INPUT_RING_SIZE;
     } else if (id == P7_CURSOR) {
         if (!gpu_live || a >= P7_WIDTH || frame[11] >= P7_HEIGHT) {
             frame[15] = 4; return;

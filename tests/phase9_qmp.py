@@ -5,7 +5,13 @@ import subprocess
 import tempfile
 import time
 
-from phase8_qmp import command, key, pixel, pointer, read_line, screenshot, wait_for
+from phase8_qmp import command, key, pixel, pointer as send_pointer, read_line, screenshot, wait_for
+
+
+def pointer(sock,x,y,pressed=None):
+    send_pointer(sock,x,y,pressed)
+    if pressed is False:
+        time.sleep(.3)  # Let guest input dequeue and present the resulting frame.
 
 
 def main():
@@ -77,7 +83,7 @@ def main():
                     pointer(sock,25,420,True);pointer(sock,25,420,False)
                     time.sleep(.3)
                     opened=screenshot(sock,ppm)
-                    if pixel(opened,160,110)!=(196,248,42):
+                    if pixel(opened,160,110)!=(37,99,235):
                         raise RuntimeError("Architecture Lab window did not open")
                     pointer(sock,214,404,True);pointer(sock,214,404,False)
                     time.sleep(.2)
@@ -92,9 +98,9 @@ def main():
                     if screenshot(sock,ppm)==cache:
                         raise RuntimeError("cache workload did not update GUI")
                     pointer(sock,365,158,True);pointer(sock,365,158,False)
-                    for _ in range(10):key(sock,"backspace")
+                    for _ in range(10):key(sock,"backspace");time.sleep(.06)
                     for letter in ("0","x","0","0","2","0","8","1","b","3","ret"):
-                        key(sock,letter)
+                        key(sock,letter);time.sleep(.06)
                     coded=screenshot(sock,ppm)
                     pointer(sock,329,368,True);pointer(sock,329,368,False)
                     time.sleep(.12)
@@ -108,8 +114,9 @@ def main():
                     pointer(sock,302,404,True);pointer(sock,302,404,False)
                     pointer(sock,482,158,True);pointer(sock,482,158,False)
                     before_model=screenshot(sock,ppm)
-                    for _ in range(10):key(sock,"backspace")
-                    for letter in ("4","2","ret"):key(sock,letter)
+                    for _ in range(10):key(sock,"backspace");time.sleep(.06)
+                    for letter in ("4","2","ret"):
+                        key(sock,letter);time.sleep(.06)
                     time.sleep(.12)
                     if screenshot(sock,ppm)==before_model:
                         raise RuntimeError("GUI editable register did not update")
@@ -141,7 +148,7 @@ def main():
                     pointer(sock,395,409,True);pointer(sock,395,409,False)
                     time.sleep(.12)
                     performance_view=screenshot(sock,ppm)
-                    pointer(sock,225,352,True);pointer(sock,225,352,False)
+                    pointer(sock,225,322,True);pointer(sock,225,322,False)
                     time.sleep(.12)
                     if screenshot(sock,ppm)==performance_view:
                         raise RuntimeError("performance sample did not update GUI")
