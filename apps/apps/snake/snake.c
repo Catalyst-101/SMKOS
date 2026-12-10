@@ -292,7 +292,7 @@ static void handle_input(Game* g) {
             case 'd': case 'D': turn(g, RIGHT); break;
             case 'p': case 'P': toggle_pause(g); break;
             case 'r': case 'R': if (g->state == GAME_OVER) new_game(g); break;
-            case 'q': case 'Q': g->quit = true; break;
+            case 3: case 'q': case 'Q': g->quit = true; break;
         }
     }
 }

@@ -1,6 +1,6 @@
 # SMKOS implementation status
 
-Updated 2026-12-03. Phases 1-9 are complete for their documented bounded
+Updated 2026-12-04. Phases 1-9 are complete for their documented bounded
 scope on the primary single-hart QEMU `virt` profile. Phase 10 has a separate
 working advanced RV32 profile for Supervisor Mode, Sv32, and up to four harts.
 Phase 11's regression, debugger-stub, ELF-inspection, stress, and release
@@ -8,6 +8,29 @@ workflow is complete within the bounded checks described below. A feature
 inventory report has begun Phase 12 documentation; the broader final
 documentation and presentation package remains unfinished.
 The GUI repair work described below is uncommitted.
+
+## Comprehensive quality audit checkpoint, 2026-12-04
+
+The comprehensive audit has begun and is not complete. The working tree
+was clean at entry. Baseline `make -s test-all` passed in the WSL native copy.
+A new terminal restoration check then failed against the baseline.
+The shared Assembly `video_switch_mode` now clears the full guest text
+allocation, invalidates the cell cache, and resets ANSI attributes, scroll
+region and cursor before clearing the terminal. Snake and Tetris now accept
+Ctrl+C through their existing quit paths. Twenty alternating q/Ctrl+C
+launch/exit cycles passed, without residual game glyphs after restoration.
+
+After the repairs, `make -s test-all` passed the primary, legacy, block,
+GPU/GUI, terminal applications, advanced 1/2/4-hart, release and debugger
+gates. `make -s inspect` and `make -s inspect PROFILE=legacy` passed; native
+`video_switch_mode` disassembly was inspected. No commit was made.
+
+Audit details: [issue register](QUALITY_AUDIT.md),
+[source inventory](SOURCE_AUDIT_INVENTORY.md), and
+[acceptance checklist](SYSTEM_ACCEPTANCE_CHECKLIST.md). The exact next task
+is to expand the inventory into every CLI subcommand and argument case and
+execute that matrix before continuing the broader GUI/layout audit. Existing
+regression passes do not establish exhaustive feature coverage.
 
 ## GUI repair checkpoint, 2026-12-03
 
@@ -460,3 +483,17 @@ preemptive process scheduler, or desktop. These boundaries are detailed in
 
 The Phase 12 presentation package and the remaining GUI redesign work above
 are unfinished; the feature inventory report exists.
+
+## 2026-12-09 refinement checkpoint
+
+The calculator keypad now derives button width and pointer hit boxes from the
+window width. Its minimum height is 303 pixels so the bottom row remains in
+the client area. A native QEMU mouse test resized the calculator to its
+minimum and exercised the last column and bottom row. The 640x480 screenshot
+is `docs/screenshots/calculator-minimum.png`. The unmodified baseline passed
+`make -s test-all` in an isolated WSL copy. Clear Entry now removes a unary
+negative operand and the old answer. The final `make -s test-all` passed after
+both fixes, as did `make -s inspect` for primary and legacy ELF files. Next:
+complete the CLI command
+and subcommand argument matrix, then extend minimum-size GUI control testing
+to the other apps.

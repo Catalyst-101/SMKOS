@@ -17,7 +17,8 @@ single-hart scheduler runs native tasks on separate stacks with round robin,
 FCFS, and priority policies, counting events, measured task statistics, and
 a public task API. Phase 4 adds a protected kernel heap, owned physical pages,
 dynamic task stacks, and PMP checks against other live task stacks. Full
-process isolation and the graphical desktop remain future work.
+process isolation remains incomplete. The native VirtIO graphical desktop
+shares this kernel with the serial shell; see [desktop instructions](docs/PHASE8_DESKTOP.md).
 
 ## Features
 

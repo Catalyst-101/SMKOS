@@ -1,0 +1,246 @@
+﻿# Source discovery inventory
+
+2026-12-04. Discovery only: entries are NOT TESTED individually until linked to runtime evidence in SYSTEM_ACCEPTANCE_CHECKLIST.md.
+
+## Shell command table
+
+- cls — Not tested individually
+- prompt — Not tested individually
+- print — Not tested individually
+- platform — Not tested individually
+- screenmode — Not tested individually
+- sched — Not tested individually
+- mem — Not tested individually
+- hw — Not tested individually
+- help — Not tested individually
+- clear — Not tested individually
+- about — Not tested individually
+- version — Not tested individually
+- echo — Not tested individually
+- history — Not tested individually
+- date — Not tested individually
+- uptime — Not tested individually
+- ps — Not tested individually
+- tasks — Not tested individually
+- cpuinfo — Not tested individually
+- memmap — Not tested individually
+- meminfo — Not tested individually
+- heapinfo — Not tested individually
+- stackinfo — Not tested individually
+- interrupts — Not tested individually
+- devices — Not tested individually
+- diskinfo — Not tested individually
+- syscalls — Not tested individually
+- ls — Not tested individually
+- cat — Not tested individually
+- touch — Not tested individually
+- write — Not tested individually
+- rm — Not tested individually
+- df — Not tested individually
+- pwd — Not tested individually
+- cd — Not tested individually
+- sleep — Not tested individually
+- scheduler — Not tested individually
+- uart — Not tested individually
+- virtio — Not tested individually
+- timer — Not tested individually
+- top — Not tested individually
+- cp — Not tested individually
+- mv — Not tested individually
+- format — Not tested individually
+- reboot — Not tested individually
+- shutdown — Not tested individually
+- spawn — Not tested individually
+- kill — Not tested individually
+- priority — Not tested individually
+- regs — Not tested individually
+- csr — Not tested individually
+- pmp — Not tested individually
+- memdump — Not tested individually
+- decode — Not tested individually
+- disasm — Not tested individually
+- benchmark — Not tested individually
+- theme — Not tested individually
+- settings — Not tested individually
+- run — Not tested individually
+- archlab — Not tested individually
+- gui — Not tested individually
+- mkdir — Not tested individually
+
+## Repository source and test files
+
+Each file below is inventoried for review, not marked runtime verified.
+
+- tests\test_uart.c
+- tests\test_time.c
+- tests\test_terminal.c
+- tests\test_syscall.c
+- tests\test_string.c
+- tests\test_stack.s
+- tests\test_shell.s
+- tests\test_scheduler_policy.c
+- tests\test_scheduler_block.c
+- tests\test_scheduler_api.c
+- tests\test_scheduler_aging.c
+- tests\test_scheduler.c
+- tests\test_rtc.c
+- tests\test_reflection.c
+- tests\test_pmp_task.c
+- tests\test_pmp_shell.s
+- tests\test_pmp_private.s
+- tests\test_pmp.s
+- tests\test_phase9.c
+- tests\test_phase8_calc.c
+- tests\test_phase8.c
+- tests\test_phase7_input.c
+- tests\test_phase7_gpu.c
+- tests\test_phase7.c
+- tests\test_phase6_spawn.c
+- tests\test_phase6_persist.c
+- tests\test_phase6_fs.c
+- tests\test_phase6.c
+- tests\test_phase5_block.c
+- tests\test_phase5.c
+- tests\test_phase11_stress.c
+- tests\test_phase11_memmove.c
+- tests\test_nested.s
+- tests\test_memory.c
+- tests\test_math64.c
+- tests\test_math32.c
+- tests\test_irq.s
+- tests\test_fault.s
+- tests\test_ext_context.s
+- tests\test_context.s
+- tests\test_buffer.c
+- tests\test_bit32.c
+- tests\terminal_apps_qemu.py
+- tests\ppm_to_png.py
+- tests\phase9_qmp.py
+- tests\phase9_encoding.s
+- tests\phase9_encoding.py
+- tests\phase8_qmp.py
+- tests\phase7_qmp.py
+- tests\phase11_release_boot.py
+- tests\phase11_inspect.py
+- tests\phase11_gui_stress.py
+- tests\phase11_debug_stub.py
+- tests\phase10_advanced.py
+- tests\helpers.s
+- tests\gui_rework_qmp.py
+- tests\assert.c
+- src\system.s
+- src\sysfn.s
+- src\sysconfig.s
+- src\startup.s
+- src\shell.s
+- src\reflection.s
+- src\platforms\virt.s
+- src\platforms\sifive_u.s
+- src\platforms\sifive_e.s
+- src\main.s
+- src\irq.s
+- advanced\phase10.S
+- advanced\Makefile
+- src\dev_mngr.s
+- src\debug.s
+- src\hal\uart.s
+- src\hal\rtc.s
+- src\hal\hal_common.s
+- src\fb.s
+- apps/apps\tetris\tetris.h
+- apps/apps\tetris\tetris.c
+- apps/apps\tetris\input.c
+- apps/apps\tetris\game.c
+- apps/apps\tetris\draw.c
+- lib\unicode.s
+- lib\time.s
+- lib\terminal.s
+- lib\sysutils.s
+- lib\string.s
+- lib\screen.s
+- lib\mem.s
+- lib\math64.s
+- lib\math32.s
+- lib\io.s
+- lib\file.s
+- lib\buffer.s
+- lib\bit64.s
+- lib\bit32.s
+- arch\riscv\pmp.s
+- arch\riscv\csr.s
+- arch\riscv\atomic.s
+- kernel\scheduler.c
+- kernel\phase9_trace.c
+- kernel\phase9_model.c
+- kernel\phase8_shell.c
+- kernel\phase8_draw.c
+- kernel\phase8_calc.c
+- kernel\phase8.c
+- kernel\phase7_draw.c
+- kernel\phase7.c
+- kernel\phase6_shell.c
+- kernel\phase6.c
+- kernel\phase5.c
+- kernel\memory.c
+- kernel\boot.c
+- apps/apps\sched-demo\sched-demo.c
+- src\drivers\video_terminal.s
+- src\drivers\uart_sifive.s
+- src\drivers\uart_ns16550a.s
+- src\drivers\rtc_goldfish.s
+- src\drivers\plic.s
+- src\drivers\fs_tarfs.s
+- headers\buffer.h
+- headers\bit64.h
+- headers\bit32.h
+- headers\bindings.h
+- headers\assert.h
+- apps/apps\spawn-b\spawn-b.c
+- apps/apps\ls\ls.s
+- headers\consts.s
+- headers\config.s
+- headers\unicode.h
+- headers\types.h
+- headers\time.h
+- headers\terminal.h
+- headers\sys_utils.h
+- apps/apps\snake\snake.c
+- headers\file.h
+- headers\phase6_user.h
+- headers\phase6.h
+- headers\phase5.h
+- headers\memory.h
+- headers\mem.h
+- headers\math64.h
+- headers\math32.h
+- headers\macros.s
+- headers\io.h
+- apps/apps\hello-asm\hello.s
+- apps/apps\ipc-demo\ipc-demo.c
+- headers\drivers\video.h
+- headers\drivers\uart.h
+- headers\drivers\rtc_goldfish.h
+- headers\drivers\plic.h
+- headers\phase8.h
+- headers\phase7.h
+- headers\phase8_calc.h
+- headers\phase9.h
+- headers\screen.h
+- headers\scheduler.h
+- headers\shell.h
+- headers\string.h
+- headers\hal\uart.h
+- headers\hal\rtc.h
+- apps/apps\sched-lab\sched-lab.c
+- apps/apps\spawn-a\spawn-a.c
+- headers\sys\system.h
+- headers\platforms\virt_memory.h
+- headers\platforms\config-virt.s
+- headers\platforms\config-sifive_u.s
+- headers\platforms\config-sifive_e.s
+- apps/apps\fbdump\fbdump.s
+- apps/apps\hello-c\hello.c
+- apps/apps\hello-rust\src\entry.s
+- apps/apps\date\date.s
+- apps/apps\arch-lab\compiler_examples.c
+- apps/apps\arch-lab\arch-lab.c

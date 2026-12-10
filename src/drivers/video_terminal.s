@@ -114,6 +114,22 @@ fn video_switch_mode
 
     call video_reset
 
+.if OUTPUT_DEV & 1
+    # SMKOS: byte-cell cache entries cannot survive a character-width change.
+    # Clear the entire allocation, including the hidden half of narrow mode,
+    # then invalidate every cached cell so the next repaint is complete.
+    la a0, screen
+    li a1, SCREEN_WIDTH*SCREEN_HEIGHT
+    li a2, ' '
+    call memfill
+    la a0, prev_screen
+    li a1, SCREEN_WIDTH*SCREEN_HEIGHT
+    li a2, 255
+    call memfill
+    print_code SC_RESTORE
+    call video_cls
+.endif
+
 1:
     stack_free
     ret
@@ -382,6 +398,7 @@ endfn
 
 SC_CLS:      .asciz  "\033[2J"
 SC_HOME:     .asciz  "\033[H"
+SC_RESTORE:  .asciz  "\033[0m\033[r\033[?25h"
 # see https://en.wikipedia.org/wiki/ANSI_escape_code#In_shell_scripting
 SC_REVERSED_START: .asciz  "\x1b[0;100mw"
 SC_REVERSED_END: .asciz  "\x1b[0m"

@@ -70,14 +70,24 @@ def exercise(elf, screen):
                     # ANSI escapes, so words are not contiguous in the log.
                     wait_for(log, "\x1b[")
                     time.sleep(1)
-                    send(proc, "snake")
-                    wait_screen(log, "🍎")
-                    send(proc, "q")
-                    time.sleep(.5)
-                    send(proc, "tetris")
-                    wait_screen(log, "TETRIS")
-                    send(proc, "q")
-                    time.sleep(.5)
+                    for iteration in range(20):
+                        app="snake" if iteration%2==0 else "tetris"
+                        send(proc,app)
+                        time.sleep(.4)
+                        before=len(log.read_bytes())
+                        proc.stdin.write(b"\x03" if iteration%4>=2 else b"q")
+                        proc.stdin.flush()
+                        wait_for(log,"\x1b[0m\x1b[r\x1b[?25h\x1b[2J",start=before)
+                        time.sleep(.25)
+                        tail=log.read_bytes()[before:]
+                        tail=tail.rsplit(b"\x1b[2J",1)[-1]
+                        # New active shell surface must contain no game glyphs.
+                        visible=re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]",b"",tail)
+                        if any(byte>=128 for byte in visible):
+                            raise AssertionError("game glyphs remained after mode restoration")
+                        send(proc,"echo clean")
+                        time.sleep(.2)
+                    print("20 alternating game exits/cancellations restored the terminal")
                 else:
                     wait_for(log, "SMKOS: C kernel boot check passed")
                     send(proc, "uptime")

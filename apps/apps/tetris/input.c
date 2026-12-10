@@ -8,7 +8,7 @@ void handle_input(Game* game) {
     i32 key;
     while ((key = getc()) >= 0) {
         switch (key) {
-            case 'q': case 'Q':
+            case 3: case 'q': case 'Q':
                 game->quit = true;
                 break;
             case 'p': case 'P':

@@ -3,6 +3,7 @@
 #include "phase8.h"
 #include "phase7.h"
 #include "phase9.h"
+#include "phase8_layout.h"
 
 #if defined(__riscv_atomic)
 extern void p8_gfx_clear(u32);
@@ -280,9 +281,12 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
             {"CLR","CE","<","~"},{"7","8","9","&"},
             {"4","5","6","|"},{"1","2","3","^"},
             {"A","0","B","="},{"C","D","E","F"}};
+        unsigned key_width=p8_calc_key_width(w->width);
+        unsigned key_step=p8_calc_key_step(w->width);
         for(u32 row=0;row<6U;++row)
             for(u32 col=0;col<4U;++col)
-                button(x+(int)col*104,y+91+(int)row*29,100,25,
+                button(x+(int)(col*key_step),y+91+(int)row*29,
+                    (int)key_width,25,
                     s->calculator_mode?programmer[row][col]:standard[row][col],p,0);
     } else if(w->app==P8_EDITOR) {
         p8_gfx_text(x,y,s->editor_name,p->muted,(u32)(inner-50));

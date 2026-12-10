@@ -8,6 +8,7 @@
 #include "scheduler.h"
 #include "phase9.h"
 #include "phase8_calc.h"
+#include "phase8_layout.h"
 
 #if defined(__riscv_atomic)
 extern char __stack_top[];
@@ -709,11 +710,20 @@ static void calculator_key(const char *key)
     if(key[0]=='C'&&key[1]=='L'){input[0]=0;desk.calculator_result[0]=0;return;}
     if(key[0]=='C'&&key[1]=='E'){
         u32 start=n;
-        while(start&&input[start-1U]!='+'&&input[start-1U]!='*'&&
-              input[start-1U]!='/'&&input[start-1U]!='-'&&
-              input[start-1U]!='&'&&input[start-1U]!='|'&&
-              input[start-1U]!='^')--start;
-        input[start]=0;return;
+        while(start){
+            char previous=input[start-1U];
+            if(previous=='+'||previous=='*'||previous=='/'||
+               previous=='-'||previous=='&'||previous=='|'||previous=='^'){
+                if(previous=='-' &&
+                   (start==1U||input[start-2U]=='+'||input[start-2U]=='-'||
+                    input[start-2U]=='*'||input[start-2U]=='/'||
+                    input[start-2U]=='&'||input[start-2U]=='|'||
+                    input[start-2U]=='^'))--start;
+                break;
+            }
+            --start;
+        }
+        input[start]=0;desk.calculator_result[0]=0;return;
     }
     if(key[0]=='<'&&key[1]==0){if(n)input[n-1U]=0;return;}
     if(key[0]=='='&&key[1]==0){
@@ -891,9 +901,8 @@ static void click_window(u32 slot,u32 x,u32 y)
                 {"CLR","CE","<","~"},{"7","8","9","&"},
                 {"4","5","6","|"},{"1","2","3","^"},
                 {"A","0","B","="},{"C","D","E","F"}};
-            u32 row=(ry-129U)/29U,col=(rx-14U)/104U;
-            if(rx>=14U&&row<6U&&col<4U&&
-               (rx-14U)%104U<100U&& (ry-129U)%29U<25U)
+            unsigned row,col;
+            if(p8_calc_key_at(w->width,rx,ry,&row,&col))
                 calculator_key(desk.calculator_mode?programmer[row][col]:standard[row][col]);
         }
     }else if(w->app==P8_EDITOR){
@@ -1123,7 +1132,8 @@ static void move_cursor(u32 x,u32 y)
     }else if(resizing){P8Window *w=&desk.windows[resizing-1U];
         u32 nw=x+drag_dx-w->x,nh=y+drag_dy-w->y;
         u32 min_width=w->app==P8_EDITOR?400U:280U;
-        if(nw<min_width)nw=min_width;if(nh<210U)nh=210U;
+        u32 min_height=w->app==P8_CALCULATOR?303U:210U;
+        if(nw<min_width)nw=min_width;if(nh<min_height)nh=min_height;
         if(nw>640U-w->x)nw=640U-w->x;
         if(nh>446U-w->y)nh=446U-w->y;
         w->width=nw;w->height=nh;

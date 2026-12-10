@@ -54,3 +54,8 @@ separately from inherited functionality.
   features become real. Do not add placeholder modules or fake screenshots.
 - Preserve user changes and Git history. Never push to the upstream repository.
   Do not commit unless the user authorizes it for the current work.
+- Text-mode changes must clear the complete guest text surface and invalidate
+  the serial renderer cache. Verify full-screen app exit and Ctrl+C using
+  `make test-terminal-apps`; keep unsupported capabilities explicit.
+- Record audit evidence and pending coverage in `docs/QUALITY_AUDIT.md` and
+  `docs/SYSTEM_ACCEPTANCE_CHECKLIST.md`. Compilation alone is not a pass.
