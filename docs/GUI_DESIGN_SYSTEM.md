@@ -5,7 +5,7 @@ through the VirtIO GPU. The serial shell remains available in the same kernel.
 
 ## Palette and drawing
 
-`kernel/phase8_draw.c` owns the palette. Light is the boot default. The
+`kernel/desktop_render.c` owns the palette. Light is the boot default. The
 requested light colors are background `#E8EDF3`, window `#FFFFFF`, secondary
 `#F3F5F8`, elevated `#E3E8EE`, border `#D1D8E0`, text `#19212C`, muted
 `#64748B`, accent `#2563EB`, hover token `#1D4ED8`, success `#16845B`,

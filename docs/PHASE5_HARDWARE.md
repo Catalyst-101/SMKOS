@@ -29,7 +29,7 @@ original SMKOS work. The upstream license and notices remain in place.
   bit. The block queue uses this lock. `hw atomic` starts two actual guest
   workers with a controlled read barrier; the unprotected increment loses an
   update (1), while the AMO result is 2.
-- `kernel/phase5.c` probes the eight VirtIO MMIO slots at `0x10001000` through
+- `kernel/hardware.c` probes the eight VirtIO MMIO slots at `0x10001000` through
   `0x10008000`, negotiates `VIRTIO_F_VERSION_1`, and configures a split queue
   with 8 descriptors. Read/write requests use a 16-byte header, 512-byte
   staging buffer, and status descriptor. The queue and transport state live in
@@ -44,7 +44,7 @@ original SMKOS work. The upstream license and notices remain in place.
   invalid user buffer.
 
 The command `hw stats` shows clocks, IRQ counts, and block capacity. `hw
-atomic` runs the race demonstration. `hw test` writes and reads **sector 0**
+atomic` runs the race demonstration. `hw test` performs two reads of **sector 0**
 of the attached block image and compares all 512 bytes. Use a dedicated,
 disposable raw image; never point `BLOCK_IMAGE` at the app archive or a host
 disk containing data you need.
@@ -72,7 +72,7 @@ On 2026-12-01, the primary `make test` completed 18 suites and 299 assertions;
 the legacy suite completed 9 suites and 140 assertions. `test_phase5` covers
 AMO and LR/SC results, clock reporting, absent-device behavior, and invalid
 user pointers. The buffer suite exercises wrapped full-ring behavior.
-With the 1 MiB disposable image, `make test TESTS=phase5_block
+With the 1 MiB disposable image, `make test TESTS=hardware_block
 BLOCK_IMAGE=phase5-disposable.img TEST_TIMEOUT=12
 TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc` passed 13 more assertions,
 including sector bounds, full-sector readback, and interrupt acknowledgment.

@@ -1,5 +1,15 @@
 # System acceptance checklist
 
+## 2026-12-23 CLI update
+
+The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)
+and [test results](CLI_TEST_RESULTS.md) supersede earlier flat-storage and
+shell coverage notes below. The final make test-all gate and both ELF inspections
+passed. SFS2 supports directories and the primary launchers attach persistent
+storage. All 66 built-in names received QEMU smoke coverage. The next validation
+task is fault injection during metadata writes and GUI nested-path testing.
+
+
 2026-12-04 checkpoint. PASS refers to the bounded named check only. BLOCKED
 below means pending audit work; it does not claim an external impediment.
 

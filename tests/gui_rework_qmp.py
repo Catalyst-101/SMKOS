@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import time
 
-from phase8_qmp import command, key, pointer, read_line, screenshot, wait_for, wait_pixel
+from desktop_qmp import command, key, pointer, read_line, screenshot, wait_for, wait_pixel
 from ppm_to_png import convert
 
 

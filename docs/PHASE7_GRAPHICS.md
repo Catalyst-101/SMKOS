@@ -69,8 +69,8 @@ valued disk when using the shell's `format YES` command.
 ## Verification and limits
 
 `make test` passed 20 suites and 345 assertions; legacy passed 9 suites and
-140 assertions. `TESTS=phase7_gpu GRAPHICS_DEVICES=1` passed 13 assertions.
-`tests/phase7_qmp.py` drove a guest test through QEMU QMP: it captured a
+140 assertions. `TESTS=graphics_gpu GRAPHICS_DEVICES=1` passed 13 assertions.
+`tests/graphics_qmp.py` drove a guest test through QEMU QMP: it captured a
 640x480 screenshot and checked background, bar, line, and text pixels, then
 sent key press/release, Shift, tablet motion, mouse button, and wheel input.
 The guest passed 11 assertions. Graphics and block devices were attached

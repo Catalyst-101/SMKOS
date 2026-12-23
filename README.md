@@ -1,5 +1,41 @@
 # riscv-os
 
+## SMKOS quick start in Ubuntu or WSL
+
+From the repository root, run the following commands.
+
+~~~sh
+make
+make -C apps disc TOOL=riscv64-unknown-elf CC=riscv64-unknown-elf-gcc
+make run-cli DRIVE=apps/disc.tar
+~~~
+
+Use `shutdown` to return to Ubuntu. Start the desktop with
+`make run-gui DRIVE=apps/disc.tar`. Both primary launchers create a dedicated
+1 MiB `smkos.img` if missing. The image survives `make clean`. To select a
+different image add `BLOCK_IMAGE=my-disk.img`. An empty `BLOCK_IMAGE=`
+disables it. The application archive is read-only.
+
+Inside SMKOS run `disk`. **Only on a new blank disk**, type `format yes`
+once. Formatting erases that filesystem. On later boots just use the files.
+
+~~~text
+mkdir documents
+cd documents
+write note Hello from SMKOS
+cat note
+ls
+cd /
+~~~
+
+Use `make test-shell` for disposable UART and persistence tests,
+`make test-terminal-apps` for screen editing and game exits, and
+`make test-all` for the full regression suite. See the
+[command reference](docs/CLI_COMMAND_REFERENCE.md),
+[repair report](docs/CLI_REPAIR_REPORT.md) and
+[test results](docs/CLI_TEST_RESULTS.md).
+
+
 SMKOS is a small native 32-bit RISC-V operating system based on the upstream
 RISCV-OS. Its kernel retains the upstream Assembly and now includes a
 freestanding C boot check. Applications can be written in Assembly, C, and

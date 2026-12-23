@@ -10,7 +10,7 @@ filesystem, fixed-slot ELF loader, and editor described here are SMKOS work.
 The primary profile executes User Mode `ecall` with service ID in `a5`, up to
 three arguments in `a0`-`a2`, a result in `a0`, and an error in `a5`.
 `src/irq.s` saves the User Mode register frame, dispatches IDs 110-130 to
-`kernel/phase6.c`, and returns through the existing trap path. Successful
+`kernel/system_services.c`, and returns through the existing trap path. Successful
 calls return error 0; invalid requests return 4; full queues, absent files,
 or unavailable storage return 6; unsupported calls return 3. Pointer checks
 require the whole buffer to fit accessible guest RAM owned by the caller's
@@ -19,18 +19,15 @@ receive a range check. The kernel never advances `mepc` on a fault to hide it.
 
 Each task has one four-entry mailbox; each message holds up to 32 bytes and
 records its sender. Nonblocking send/receive return 6 on a full/empty queue.
-The C wrappers in `headers/phase6_user.h` provide blocking variants: a
+The C wrappers in `headers/user_services.h` provide blocking variants: a
 receiver waits on a scheduler event and retries, while a sender sleeps one
 tick before retrying. Task exit clears its mailbox, owned pages, and open
 descriptors. Per-task descriptors 3-6 have independent seek offsets.
 
-The read-only TAR archive uses the existing guest flash device. The new
-`SFS1` filesystem stores a superblock in sector 0, a 16-entry directory in
-sector 1, and one 512-byte sector for each file in sectors 2-17 on a separate
-VirtIO block image. An unformatted image stays unmounted. `format YES`
-explicitly initializes the image and erases its previous contents. Mounting
-and file data survive a QEMU restart. There are no directories, journal,
-transactions, or multi-sector files. Open writable files belong to the
+The TAR archive remains read-only. SFS2 uses sector 0 for its version,
+sectors 2 through 17 for data and sectors 18 and 19 for 16 typed entries.
+SFS1 images mount read-only. See [storage and CLI](CLI_REPAIR_REPORT.md).
+There is no journal or multi-sector file support. Open writable files belong to the
 creating task, while the shell can manage any disk file.
 
 `spawn NAME.elf` validates ELF32 little-endian RISC-V headers, load segments,
@@ -83,7 +80,7 @@ commands include `tasks`, `top`, `cpuinfo`, `memmap`, `meminfo`, `heapinfo`,
 `regs`, `decode WORD`, `disasm WORD`, `benchmark`, `theme on`, `settings`,
 `archlab help`, `reboot`, and the inherited `sched`, `mem`,
 and `hw` commands. The desktop starts automatically with a VirtIO GPU in
-Phase 8; `gui` reports its status. `mkdir` remains unsupported. `disasm` currently
+Phase 8; `gui` reports its status. `mkdir` creates persistent directories. `disasm` currently
 reports instruction fields rather than a complete mnemonic disassembly.
 
 ## Verification

@@ -50,6 +50,12 @@ endfn
 
 
 fn clear_screen
+    la t0, screen_ptr
+    lw t0, (t0)
+    bnez t0, 9f
+    setz a5
+    ret
+9:
     stack_alloc 4
 
     call scr_get_size

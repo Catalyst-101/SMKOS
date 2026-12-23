@@ -79,8 +79,8 @@ internal TLB contents or physical timing are claimed.
 On 2026-12-02, `make phase10-test TOOL=riscv64-unknown-elf` passed native
 QEMU boots for 1, 2, and 4 harts. The original `make test TEST_TIMEOUT=12`
 passed 22 primary suites and 470 assertions; the legacy profile passed nine
-suites and 140 assertions. Both `phase8_qmp.py` and `phase9_qmp.py` passed
-with the unchanged desktop kernel; `phase7_gpu` passed 13 guest assertions.
+suites and 140 assertions. Both `desktop_qmp.py` and `architecture_qmp.py` passed
+with the unchanged desktop kernel; `graphics_gpu` passed 13 guest assertions.
 `readelf -h -A` confirmed ELF32 RISC-V,
 16-byte stack alignment, and RV32IMA/Zicsr/Zifencei attributes. `objdump -d`
 confirmed `mret`, `sret`, `sfence.vma`, `satp` CSR access, and RV32A atomics.

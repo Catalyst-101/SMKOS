@@ -1,7 +1,7 @@
 /* Two native User Mode app tasks exchange kernel-owned mailbox messages. */
 #include "io.h"
 #include "scheduler.h"
-#include "phase6_user.h"
+#include "user_services.h"
 
 static volatile u32 consumer_id, sender_done, receiver_done, received;
 

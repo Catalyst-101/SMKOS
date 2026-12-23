@@ -30,6 +30,9 @@ fn shell_init
 
     la a0, welcome
     call println
+.if RV32I_PROFILE == 1
+    call shell_ready
+.endif
 
 1:
     la a0, prompt
@@ -83,6 +86,11 @@ fn exec_cmd
     push a0, 8
     push zero, 4
 
+ .if RV32I_PROFILE == 1
+    call shell_prepare
+    beqz a0, 3f
+    push a0, 8
+.endif
     call split_cmd                     # split command from its args
     mv t0, a0
     pop a0, 8
@@ -122,7 +130,12 @@ fn exec_cmd
 2:
     beqz a5, 3f                        # check for errors
         mv a0, a5
+.if RV32I_PROFILE == 1
+        pop a1, 8
+        call shell_error
+.else
         call show_error
+.endif
 
 3:
     la a0, prompt
@@ -375,6 +388,7 @@ endfn
 .section .data
 
 prompt: .string "> "
+        .space 60
 
 
 #----------------------------------------
@@ -446,6 +460,11 @@ commands: .string "cls"
           .string "archlab"
           .string "gui"
           .string "mkdir"
+          .string "rmdir"
+          .string "disk"
+          .string "stat"
+          .string "append"
+          .byte 0
 .endif
 
 err_unknown: .string "Unknown error"

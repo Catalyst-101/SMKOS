@@ -1,5 +1,15 @@
 # SMKOS implementation status
 
+## 2026-12-23 CLI update
+
+The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)
+and [test results](CLI_TEST_RESULTS.md) supersede earlier flat-storage and
+shell coverage notes below. The final make test-all gate and both ELF inspections
+passed. SFS2 supports directories and the primary launchers attach persistent
+storage. All 66 built-in names received QEMU smoke coverage. The next validation
+task is fault injection during metadata writes and GUI nested-path testing.
+
+
 Updated 2026-12-04. Phases 1-9 are complete for their documented bounded
 scope on the primary single-hart QEMU `virt` profile. Phase 10 has a separate
 working advanced RV32 profile for Supervisor Mode, Sv32, and up to four harts.
@@ -55,7 +65,7 @@ fresh guest boot restored them. The GUI terminal now has local clear and
 Ctrl+C input cancellation.
 The Architecture Lab Performance action now responds at its visible button.
 
-Commands in the WSL native test copy: `make test TESTS=phase8_calc TEST_TIMEOUT=20`
+Commands in the WSL native test copy: `make test TESTS=calculator TEST_TIMEOUT=20`
 passed 13 assertions; `make test-gui` passed Phase 7 GPU,
 desktop QMP, calculator/editor QMP, Architecture Lab QMP and GUI stress;
 `make test-all` passed the complete primary, legacy, block, GUI, terminal
@@ -212,7 +222,7 @@ changes are uncommitted.
   disk create/remove cycles, 12 lab window open/close cycles, 80 rapid keys,
   and an eight-second desktop soak. The advanced QEMU 1-, 2-, and 4-hart
   runs, optimized ELF serial boot, and debugger-stub test also passed.
-- `make test PROFILE=legacy TESTS=phase11_memmove`: nine additional RV32E
+- `make test PROFILE=legacy TESTS=memmove`: nine additional RV32E
   assertions passed. `objdump -d --disassemble=memmove` on that test ELF
   showed native RV32 instructions, including both copy directions.
 - `make inspect`, `make inspect PROFILE=legacy`, and the inspector on
@@ -244,9 +254,9 @@ QEMU's `-kernel` path.
   CC=riscv64-unknown-elf-gcc`: 22 original primary suites, 470 assertions
   passed. `make test PROFILE=legacy TEST_TIMEOUT=12` passed nine suites and
   140 assertions.
-- `python3 tests/phase8_qmp.py` and `python3 tests/phase9_qmp.py`: desktop
+- `python3 tests/desktop_qmp.py` and `python3 tests/architecture_qmp.py`: desktop
   and Architecture Lab boots and interactions passed.
-- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`: 13 guest
+- `make test TESTS=graphics_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`: 13 guest
   GPU assertions passed.
 - `readelf -h -A advanced/build/phase10-h4.elf`: ELF32 RISC-V, RV32IMA with
   Zicsr/Zifencei, and 16-byte stack alignment. `objdump -d` showed `mret`,
@@ -261,11 +271,11 @@ All new work remains uncommitted. Commands used the WSL native test copy,
 - `make test TEST_TIMEOUT=12`: 22 primary-profile suites, 423 assertions
   passed, including 65 Phase 9 model/trace assertions.
 - `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
-- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`: 13 passed.
-- `python3 tests/phase9_encoding.py`: 13 GNU assembler/objdump instructions
+- `make test TESTS=graphics_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`: 13 passed.
+- `python3 tests/instruction_encoding.py`: 13 GNU assembler/objdump instructions
   checked against the reference encodings.
 - `make -C apps disc` packaged `arch-lab` and generated the C compiler
-  listing from an actual RV32 object. `python3 tests/phase9_qmp.py` booted
+  listing from an actual RV32 object. `python3 tests/architecture_qmp.py` booted
   QEMU with GPU/input/TAR, ran native lab commands for decoding, encoding,
   ALU, representation, datapath, pipeline, hazards, prediction, cache,
   allocation, synchronization, counters, trace, memory and compiler output,
@@ -279,8 +289,8 @@ views, configurable cache policies/workloads, bounded performance calculators
 and benchmark families, and a real switch-event timeline. The final
 `make test TEST_TIMEOUT=12` passed 22 primary suites and 439 assertions,
 including 81 Phase 9 assertions. The legacy suite passed 9 suites and 140
-assertions; `phase7_gpu` passed 13. GNU encoding comparison verified 13
-instructions. Both `phase8_qmp.py` and `phase9_qmp.py` passed after the
+assertions; `graphics_gpu` passed 13. GNU encoding comparison verified 13
+instructions. Both `desktop_qmp.py` and `architecture_qmp.py` passed after the
 changes, including custom-program and safe-memory GUI interactions.
 
 Phase 9 completion on 2026-12-02 added explicit five-phase single-instruction
@@ -291,7 +301,7 @@ frequency/period calculations, and actual IRQ entry/acknowledgment/return
 counter snapshots. The final `make test TEST_TIMEOUT=12` passed 22 primary
 suites, including 112 Phase 9 assertions (470 assertions total); the legacy
 suite passed 9 suites and 140 assertions. `make -C apps disc`, both
-`phase8_qmp.py` and `phase9_qmp.py`, and `phase9_encoding.py` passed; the
+`desktop_qmp.py` and `architecture_qmp.py`, and `instruction_encoding.py` passed; the
 encoding check covered 13 GNU assembler references. `readelf -h -A` showed
 ELF32 RISC-V, 16-byte stack alignment, and RV32IMA/Zicsr/Zifencei attributes;
 `objdump -d --disassemble=handle_ext_irq` showed native `csrr`, PLIC
@@ -307,14 +317,14 @@ with `TOOL=riscv64-unknown-elf` and `CC=riscv64-unknown-elf-gcc`.
 - `make test TEST_TIMEOUT=12`: 21 primary-profile suites, 358 assertions
   passed, including 13 new Phase 8 service, capture, stats, and task-lifetime checks.
 - `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
-- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`:
-  13 assertions passed; `python3 tests/phase7_qmp.py` again confirmed native
+- `make test TESTS=graphics_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`:
+  13 assertions passed; `python3 tests/graphics_qmp.py` again confirmed native
   GPU pixels and guest keyboard, tablet, button, and wheel input.
 - `make OUTPUT_DEV=2 build/rv32ima/virt-serial.elf` followed by
-  `python3 tests/phase8_qmp.py` booted QEMU with GPU, keyboard, tablet, TAR,
+  `python3 tests/desktop_qmp.py` booted QEMU with GPU, keyboard, tablet, TAR,
   and a disposable VirtIO block image. QMP screenshots verified the 640x480
   desktop and palette pixels. Input moved a window, launched File Manager
-  alongside other windows, created a disk file, executed `echo phase8` through
+  alongside other windows, created a disk file, executed `echo desktop` through
   the graphical terminal and native shell, verified command recall and wheel
   scrollback, launched two concurrent ELF tasks
   while the desktop stayed responsive, evaluated `2-1` in Calculator, switched
@@ -336,16 +346,16 @@ All work remains uncommitted. Commands below used the WSL native test copy,
 
 - `make test TEST_TIMEOUT=12`: 20 primary-profile suites, 345 assertions passed.
 - `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
-- `make test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`:
+- `make test TESTS=graphics_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20`:
   13 assertions passed, including GPU queue completion, format, renderer,
   cursor, and zero reported GPU errors.
-- `make TEST_NAME=phase7_input build/rv32ima/test_phase7_input.elf`, then
-  `python3 tests/phase7_qmp.py`: QEMU screenshot was 640x480 with sampled
+- `make TEST_NAME=graphics_input build/rv32ima/test_graphics_input.elf`, then
+  `python3 tests/graphics_qmp.py`: QEMU screenshot was 640x480 with sampled
   guest text, line, title bar, and background RGB pixels matching the
   renderer; 11 guest assertions passed for key press/release, ASCII text,
   Shift, tablet X movement, button, and wheel input.
 - With `GRAPHICS_DEVICES=1` and a disposable 1 MiB `BLOCK_IMAGE`,
-  `TESTS=phase5_block`, `TESTS=phase6_fs`, then `TESTS=phase6_persist`
+  `TESTS=hardware_block`, `TESTS=system_services_fs`, then `TESTS=system_services_persist`
   passed 13, 26, and 12 assertions respectively. The block test now checks
   counter deltas because the Phase 6 mount legitimately reads the disk at boot.
 - `make run-gui OUTPUT_DEV=2 DRIVE=apps/disc.tar` launched the WSLg GTK
@@ -369,11 +379,11 @@ were observed after the final source sync; no commit was made.
 - `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
 - `make -C apps disc`: native archive built with `ipc-demo`, `spawn-a.elf`,
   and `spawn-b.elf` alongside inherited and earlier SMKOS apps.
-- `make test TESTS=phase6_spawn DRIVE=apps/disc.tar TEST_TIMEOUT=12`:
+- `make test TESTS=system_services_spawn DRIVE=apps/disc.tar TEST_TIMEOUT=12`:
   18 assertions passed for two independent ELF tasks, priority and kill.
-- `make test TESTS=phase6_fs BLOCK_IMAGE=build/rv32ima/phase6-disposable.img
+- `make test TESTS=system_services_fs BLOCK_IMAGE=build/rv32ima/phase6-disposable.img
   DRIVE=apps/disc.tar TEST_TIMEOUT=12`: 26 assertions passed using an
-  isolated 1 MiB image. Immediately following, `TESTS=phase6_persist` with
+  isolated 1 MiB image. Immediately following, `TESTS=system_services_persist` with
   the same image passed 12 assertions across a fresh QEMU boot.
 - `readelf -h -A build/rv32ima/virt.elf`: ELF32 RISC-V executable at
   `0x80000000`, 16-byte stack alignment, RV32IMA/Zicsr/Zifencei attributes.
@@ -394,7 +404,7 @@ Commands used `TOOL=riscv64-unknown-elf` and
 
 - `make test TEST_TIMEOUT=12`: 18 suites, 299 assertions passed.
 - `make test PROFILE=legacy TEST_TIMEOUT=12`: 9 suites, 140 assertions passed.
-- `make test TESTS=phase5_block BLOCK_IMAGE=build/rv32ima/phase5-disposable.img
+- `make test TESTS=hardware_block BLOCK_IMAGE=build/rv32ima/phase5-disposable.img
   TEST_TIMEOUT=12`: 13 assertions passed for a dedicated 1 MiB image.
 - `readelf -h -A build/rv32ima/virt.elf`: ELF32 RISC-V, 16-byte stack
   alignment, RV32IMA/Zicsr/Zifencei attributes. `objdump -d` showed

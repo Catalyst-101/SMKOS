@@ -3,8 +3,8 @@
 #include "platforms/virt_memory.h"
 #include "io.h"
 #include "memory.h"
-#include "phase6.h"
-#include "phase9.h"
+#include "system_services.h"
+#include "architecture_lab.h"
 
 #ifndef SCHED_TICK_MS
 #define SCHED_TICK_MS 16U

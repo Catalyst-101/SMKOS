@@ -29,7 +29,7 @@ coordinates, producing mismatched hit boxes. The bitmap font omitted common
 operators, so expressions could appear blank. The editor stopped at 254
 characters and rendered its entire buffer as one small wrapped text call.
 
-The repairs are in `kernel/phase8_shell.c`, `kernel/phase8_draw.c`,
-`kernel/phase8_calc.c`, `kernel/phase7_draw.c`, and `kernel/phase7.c`. All guest
+The repairs are in `kernel/desktop_apps.c`, `kernel/desktop_render.c`,
+`kernel/calculator.c`, `kernel/framebuffer.c`, and `kernel/virtio_graphics.c`. All guest
 behavior remains native RISC-V; Python scripts only drive QEMU and inspect
 actual guest pixels.

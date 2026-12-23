@@ -15,13 +15,13 @@ all: build/phase10-h$(HARTS).elf
 build:
 	mkdir -p build
 
-build/phase10-h$(HARTS).elf: phase10.S link.ld | build
+build/phase10-h$(HARTS).elf: supervisor_boot.S link.ld | build
 	$(CC) -march=$(ARCH) -mabi=$(ABI) -nostdlib -static \
 	  -Wl,-T,link.ld -Wl,--build-id=none -Wl,--no-warn-rwx-segments \
-	  -g -DEXPECTED_HARTS=$(HARTS) -o $@ phase10.S
+	  -g -DEXPECTED_HARTS=$(HARTS) -o $@ supervisor_boot.S
 
 test: all
-	python3 ../tests/phase10_advanced.py --elf build/phase10-h$(HARTS).elf --harts $(HARTS)
+	python3 ../tests/supervisor_qemu.py --elf build/phase10-h$(HARTS).elf --harts $(HARTS)
 
 clean:
 	rm -rf build

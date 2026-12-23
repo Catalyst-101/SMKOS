@@ -21,7 +21,7 @@ endif
 
 # Self-terminating tests, run by `make test` (the remaining ones are interactive)
 ifeq ($(PROFILE),rv32ima)
-TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory phase5 phase6 phase7 phase8 phase8_calc phase9 phase11_memmove phase11_stress
+TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq context reflection scheduler scheduler_policy scheduler_block scheduler_aging scheduler_api memory hardware system_services virtio_graphics desktop calculator architecture_lab memmove kernel_stress
 else
 TESTS ?= bit32 buffer math32 math64 rtc string syscall time irq
 endif
@@ -31,6 +31,12 @@ TEST_TIMEOUT ?= 10
 #----------------------------------------
 # Include machine-specific configuration
 
+# Persistent user storage lives outside build/ so make clean preserves it.
+ifneq ($(filter run-cli run-gui,$(MAKECMDGOALS)),)
+ifeq ($(PROFILE),rv32ima)
+BLOCK_IMAGE ?= smkos.img
+endif
+endif
 include platforms/$(MACHINE).mk
 
 
@@ -170,11 +176,16 @@ endif
 ifdef BLOCK_IMAGE
 GUI_BLOCK := -drive file=$(BLOCK_IMAGE),format=raw,if=none,id=smkosblk -device virtio-blk-device,drive=smkosblk
 endif
-run-cli:
+.PHONY: user-disk
+user-disk:
+ifneq ($(strip $(BLOCK_IMAGE)),)
+	@test -e "$(BLOCK_IMAGE)" || python3 -c 'import sys; open(sys.argv[1],"xb").truncate(1048576)' "$(BLOCK_IMAGE)"
+endif
+run-cli: user-disk
 	$(MAKE) -s OUTPUT_DEV=5 $(BUILD)/$(MACHINE).elf
 	$(QEMU) -kernel $(BUILD)/$(MACHINE).elf
 
-run-gui:
+run-gui: user-disk
 	$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
 	qemu-system-riscv32 -machine virt -bios none -cpu rv32,pmp=true,$(QEMU_EXTENSIONS) \
 	  -m 64 -smp 1 -serial mon:stdio -display gtk \
@@ -194,7 +205,7 @@ disasm: $(BUILD)/$(MACHINE).elf
 	$(TOOL)-objdump -d $<
 
 inspect: $(BUILD)/$(MACHINE).elf
-	python3 tests/phase11_inspect.py --elf $< --profile $(if $(filter legacy,$(PROFILE)),legacy,primary) --tool $(TOOL)-
+	python3 tests/inspect_elf.py --elf $< --profile $(if $(filter legacy,$(PROFILE)),legacy,primary) --tool $(TOOL)-
 
 test-cli:
 	$(MAKE) test TEST_TIMEOUT=20
@@ -202,11 +213,11 @@ test-cli:
 test-gui:
 	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
 	$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC)
-	$(MAKE) test TESTS=phase7_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20
-	python3 tests/phase8_qmp.py
+	$(MAKE) test TESTS=graphics_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20
+	python3 tests/desktop_qmp.py
 	python3 tests/gui_rework_qmp.py
-	python3 tests/phase9_qmp.py
-	python3 tests/phase11_gui_stress.py
+	python3 tests/architecture_qmp.py
+	python3 tests/desktop_stress.py
 
 test-terminal-apps:
 	$(MAKE) -s OUTPUT_DEV=5 build/rv32ima/virt.elf
@@ -218,7 +229,7 @@ test-legacy:
 	$(MAKE) test PROFILE=legacy TEST_TIMEOUT=20
 
 test-block: build/rv32ima/phase11-disposable.img
-	$(MAKE) test TESTS=phase5_block BLOCK_IMAGE=$< TEST_TIMEOUT=20
+	$(MAKE) test TESTS=hardware_block BLOCK_IMAGE=$< TEST_TIMEOUT=20
 
 build/rv32ima/phase11-disposable.img:
 	mkdir -p build/rv32ima
@@ -228,13 +239,19 @@ test-vm: phase10-test
 
 test-release:
 	$(MAKE) -s RELEASE=1 OUTPUT_DEV=2 build/rv32ima-release/virt-serial.elf
-	python3 tests/phase11_release_boot.py
+	python3 tests/release_boot.py
 
 test-debug:
 	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
-	python3 tests/phase11_debug_stub.py
+	python3 tests/debug_stub.py
 
-test-all: test-cli test-legacy test-block test-gui test-terminal-apps test-vm test-release test-debug
+.PHONY: test-shell
+test-shell:
+	$(MAKE) -s OUTPUT_DEV=2 build/rv32ima/virt-serial.elf
+	$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC)
+	python3 tests/cli_session.py
+
+test-all: test-shell test-cli test-legacy test-block test-gui test-terminal-apps test-vm test-release test-debug
 
 # Builds and runs every test from $(TESTS) in QEMU; fails on the first failing test.
 # Run a subset with `make test TESTS="math64 string"`.
@@ -242,7 +259,7 @@ test:
 	@for t in $(TESTS); do \
 	    $(MAKE) -s TEST_NAME=$$t $(BUILD)/test_$$t.elf || exit 1; \
 	    echo "=== $$t ==="; \
-	    TIMEOUT=$(TEST_TIMEOUT) tests/run.sh $(BUILD)/test_$$t.elf $(QEMU_TEST) || exit 1; \
+	    TIMEOUT=$(TEST_TIMEOUT) sh tests/run.sh $(BUILD)/test_$$t.elf $(QEMU_TEST) || exit 1; \
 	done
 	@echo "All tests passed: $(TESTS)"
 

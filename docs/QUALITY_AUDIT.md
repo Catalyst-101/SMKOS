@@ -1,5 +1,15 @@
 # SMKOS quality audit
 
+## 2026-12-23 CLI update
+
+The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)
+and [test results](CLI_TEST_RESULTS.md) supersede earlier flat-storage and
+shell coverage notes below. The final make test-all gate and both ELF inspections
+passed. SFS2 supports directories and the primary launchers attach persistent
+storage. All 66 built-in names received QEMU smoke coverage. The next validation
+task is fault injection during metadata writes and GUI nested-path testing.
+
+
 Audit checkpoint: 2026-12-04. Scope: the comprehensive system audit brief.
 This audit is in progress. Passing existing suites does not establish that
 every shell argument, game mechanic, or GUI control has been exercised.
@@ -19,7 +29,7 @@ Adding a restoration assertion failed against that baseline after Snake exit.
 | QA-001 | Text video / High | CLI, Snake, q, shell; width changes left terminal state and cached cells without a complete reset | Clean synchronized shell surface | `src/drivers/video_terminal.s:video_switch_mode` changed dimensions/glyphs while retaining the cache. Clearing only the narrow active surface leaves the hidden half of guest memory intact. Clear the full allocation, invalidate the entire cache, reset ANSI attributes/scroll region/cursor, clear host surface | Repaired and verified: 20 alternating game exits in `tests/terminal_apps_qemu.py`; new assertion failed on baseline |
 | QA-002 | Games / Medium | Ctrl+C was ignored by both game input loops | Controlled exit to shell | Snake and Tetris switch statements lacked ASCII ETX; added case 3 to their existing quit paths | Repaired and verified: alternating q/ETX exit test |
 | QA-003 | README / Low | README said desktop was future work | Describe implemented native desktop | Stale early-phase overview; replaced with current desktop link | Repaired; documentation inspection |
-| QA-004 | Calculator layout / Medium | Resize calculator to minimum width: fixed 412-pixel keypad extended beyond the 280-pixel window, and the 210-pixel minimum height hid the last rows | Every visible key stays reachable at minimum size | Drawing and input now share `phase8_layout.h` geometry; calculator minimum height is 303 pixels | Repaired; `tests/gui_rework_qmp.py` clicked the fourth column and bottom row in QEMU; inspected `screenshots/calculator-minimum.png` |
+| QA-004 | Calculator layout / Medium | Resize calculator to minimum width: fixed 412-pixel keypad extended beyond the 280-pixel window, and the 210-pixel minimum height hid the last rows | Every visible key stays reachable at minimum size | Drawing and input now share `window_layout.h` geometry; calculator minimum height is 303 pixels | Repaired; `tests/gui_rework_qmp.py` clicked the fourth column and bottom row in QEMU; inspected `screenshots/calculator-minimum.png` |
 | QA-005 | Calculator Clear Entry / Medium | Clear Entry on `-5` left `-`, and clearing a calculated operand retained its old result | Remove the current signed operand and stale result | Include a unary minus in the cleared operand and reset the displayed result | Repaired; QEMU mouse regression clears `-5`, starts a new calculation, and clears its answer |
 
 The lifecycle repair preserves upstream Assembly and attribution. The width

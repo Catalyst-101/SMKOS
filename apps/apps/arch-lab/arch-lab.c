@@ -1,7 +1,7 @@
 /* Native User Mode Architecture Lab. Simulated models are labeled explicitly. */
 #include "io.h"
-#include "phase9.h"
-#include "phase6_user.h"
+#include "architecture_lab.h"
+#include "user_services.h"
 #include "scheduler.h"
 #include "memory.h"
 #include "compiler_generated.h"

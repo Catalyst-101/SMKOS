@@ -42,7 +42,7 @@ service failures and guarded legacy rejections contribute to its error count.
 
 ## Phase 7 display and input services (main RV32IMA profile)
 
-`headers/phase7.h` defines the following private User Mode ECALLs. They use
+`headers/virtio_graphics.h` defines the following private User Mode ECALLs. They use
 the same `a5` service/error and `a0`-`a2` argument convention as Phase 6.
 The kernel validates output pointers before writing into User Mode RAM.
 
@@ -64,8 +64,8 @@ Text conversion currently uses a US keyboard layout. See
 ## Phase 6 private services (main RV32IMA profile)
 
 These are native User Mode ECALLs, separate from inherited `SYSFN_*` calls.
-`headers/phase6.h` defines IDs and data structures;
-`headers/phase6_user.h` provides freestanding C wrappers. Put the service in
+`headers/system_services.h` defines IDs and data structures;
+`headers/user_services.h` provides freestanding C wrappers. Put the service in
 `a5`, arguments in `a0`-`a2`; read the result from `a0` and error from `a5`.
 Error 0 means success, 3 unsupported, 4 invalid, and 6 unavailable/busy.
 Buffers must lie entirely in permitted guest RAM for the current caller.

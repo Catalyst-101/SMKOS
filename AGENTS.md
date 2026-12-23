@@ -28,7 +28,7 @@ separately from inherited functionality.
 
 ## GUI development
 
-- Keep palette values in `kernel/phase8_draw.c`. Light mode is the default.
+- Keep palette values in `kernel/desktop_render.c`. Light mode is the default.
   Draw icons and widgets in the RISC-V guest; host QMP scripts only test them.
 - Keep each pointer hit box aligned with its drawn control. Route events to
   the topmost visible window, and preserve focus when a window is minimized,

@@ -1,5 +1,15 @@
 ﻿# Source discovery inventory
 
+## 2026-12-23 CLI update
+
+The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)
+and [test results](CLI_TEST_RESULTS.md) supersede earlier flat-storage and
+shell coverage notes below. The final make test-all gate and both ELF inspections
+passed. SFS2 supports directories and the primary launchers attach persistent
+storage. All 66 built-in names received QEMU smoke coverage. The next validation
+task is fault injection during metadata writes and GUI nested-path testing.
+
+
 2026-12-04. Discovery only: entries are NOT TESTED individually until linked to runtime evidence in SYSTEM_ACCEPTANCE_CHECKLIST.md.
 
 ## Shell command table
@@ -89,20 +99,20 @@ Each file below is inventoried for review, not marked runtime verified.
 - tests\test_pmp_shell.s
 - tests\test_pmp_private.s
 - tests\test_pmp.s
-- tests\test_phase9.c
-- tests\test_phase8_calc.c
-- tests\test_phase8.c
-- tests\test_phase7_input.c
-- tests\test_phase7_gpu.c
-- tests\test_phase7.c
-- tests\test_phase6_spawn.c
-- tests\test_phase6_persist.c
-- tests\test_phase6_fs.c
-- tests\test_phase6.c
-- tests\test_phase5_block.c
-- tests\test_phase5.c
-- tests\test_phase11_stress.c
-- tests\test_phase11_memmove.c
+- tests\test_architecture_lab.c
+- tests\test_calculator.c
+- tests\test_desktop.c
+- tests\test_graphics_input.c
+- tests\test_graphics_gpu.c
+- tests\test_virtio_graphics.c
+- tests\test_system_services_spawn.c
+- tests\test_system_services_persist.c
+- tests\test_system_services_fs.c
+- tests\test_system_services.c
+- tests\test_hardware_block.c
+- tests\test_hardware.c
+- tests\test_kernel_stress.c
+- tests\test_memmove.c
 - tests\test_nested.s
 - tests\test_memory.c
 - tests\test_math64.c
@@ -115,16 +125,16 @@ Each file below is inventoried for review, not marked runtime verified.
 - tests\test_bit32.c
 - tests\terminal_apps_qemu.py
 - tests\ppm_to_png.py
-- tests\phase9_qmp.py
-- tests\phase9_encoding.s
-- tests\phase9_encoding.py
-- tests\phase8_qmp.py
-- tests\phase7_qmp.py
-- tests\phase11_release_boot.py
-- tests\phase11_inspect.py
-- tests\phase11_gui_stress.py
-- tests\phase11_debug_stub.py
-- tests\phase10_advanced.py
+- tests\architecture_qmp.py
+- tests\instruction_encoding.s
+- tests\instruction_encoding.py
+- tests\desktop_qmp.py
+- tests\graphics_qmp.py
+- tests\release_boot.py
+- tests\inspect_elf.py
+- tests\desktop_stress.py
+- tests\debug_stub.py
+- tests\supervisor_qemu.py
 - tests\helpers.s
 - tests\gui_rework_qmp.py
 - tests\assert.c
@@ -139,7 +149,7 @@ Each file below is inventoried for review, not marked runtime verified.
 - src\platforms\sifive_e.s
 - src\main.s
 - src\irq.s
-- advanced\phase10.S
+- advanced\supervisor_boot.S
 - advanced\Makefile
 - src\dev_mngr.s
 - src\debug.s
@@ -170,17 +180,17 @@ Each file below is inventoried for review, not marked runtime verified.
 - arch\riscv\csr.s
 - arch\riscv\atomic.s
 - kernel\scheduler.c
-- kernel\phase9_trace.c
-- kernel\phase9_model.c
-- kernel\phase8_shell.c
-- kernel\phase8_draw.c
-- kernel\phase8_calc.c
-- kernel\phase8.c
-- kernel\phase7_draw.c
-- kernel\phase7.c
-- kernel\phase6_shell.c
-- kernel\phase6.c
-- kernel\phase5.c
+- kernel\event_trace.c
+- kernel\architecture_models.c
+- kernel\desktop_apps.c
+- kernel\desktop_render.c
+- kernel\calculator.c
+- kernel\desktop.c
+- kernel\framebuffer.c
+- kernel\virtio_graphics.c
+- kernel\command_shell.c
+- kernel\system_services.c
+- kernel\hardware.c
 - kernel\memory.c
 - kernel\boot.c
 - apps/apps\sched-demo\sched-demo.c
@@ -206,9 +216,9 @@ Each file below is inventoried for review, not marked runtime verified.
 - headers\sys_utils.h
 - apps/apps\snake\snake.c
 - headers\file.h
-- headers\phase6_user.h
-- headers\phase6.h
-- headers\phase5.h
+- headers\user_services.h
+- headers\system_services.h
+- headers\hardware.h
 - headers\memory.h
 - headers\mem.h
 - headers\math64.h
@@ -221,10 +231,10 @@ Each file below is inventoried for review, not marked runtime verified.
 - headers\drivers\uart.h
 - headers\drivers\rtc_goldfish.h
 - headers\drivers\plic.h
-- headers\phase8.h
-- headers\phase7.h
-- headers\phase8_calc.h
-- headers\phase9.h
+- headers\desktop.h
+- headers\virtio_graphics.h
+- headers\calculator.h
+- headers\architecture_lab.h
 - headers\screen.h
 - headers\scheduler.h
 - headers\shell.h

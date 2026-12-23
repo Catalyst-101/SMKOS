@@ -70,6 +70,19 @@ def exercise(elf, screen):
                     # ANSI escapes, so words are not contiguous in the log.
                     wait_for(log, "\x1b[")
                     time.sleep(1)
+                    # Check the rendered row before Enter, then verify the
+                    # corrected input through the shell's output.
+                    for typed, expected in [
+                        (b"echo helo\x1b[Dl", "echohello"),
+                        (b"echo testt\x7f", "echotest"),
+                        (b"echo exdit\x1b[D\x1b[D\x1b[D\x1b[D\x1b[3~", "echoedit"),
+                        (b"echo draft\x1b[A\x1b[B", "echodraft"),
+                    ]:
+                        proc.stdin.write(typed)
+                        proc.stdin.flush()
+                        wait_screen(log, expected)
+                        send(proc,"")
+                        time.sleep(.15)
                     for iteration in range(20):
                         app="snake" if iteration%2==0 else "tetris"
                         send(proc,app)

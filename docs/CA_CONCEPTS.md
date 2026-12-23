@@ -25,7 +25,7 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | ELF sections, entry, linker symbols | Original extension | `platforms/virt-rv32ima.ld`, `src/startup.s`; `readelf`, BSS and initialized-data boot checks | Real binary layout |
 | Physical memory map | Phase 4 extension | Linker section and pool symbols, `mem map`, `tests/test_memory.c`; 64 MiB QEMU `virt` RAM | Real QEMU memory map |
 | PMP and MMIO isolation | Extended upstream through Phase 4 | NAPOT entries in `src/system.s` and `arch/riscv/pmp.s`; controlled private-heap and other-task-stack load faults | Real hardware protection, shared kernel/app RAM remains accessible |
-| ECALL and syscall ABI | Existing upstream, extended in Phase 6 | `src/irq.s` dispatch, `kernel/phase6.c`, `test_syscall` and `test_phase6` | Real privilege transition and validated guest buffers |
+| ECALL and syscall ABI | Existing upstream, extended in Phase 6 | `src/irq.s` dispatch, `kernel/system_services.c`, `test_syscall` and `test_phase6` | Real privilege transition and validated guest buffers |
 | Timer interrupt and register preservation | Original extension | `timer_tick_count`, `tests/test_context.s` waits for tick and checks x16–x31 | Real QEMU interrupt |
 | PLIC/UART external interrupt | Extended upstream | `src/irq.s` `handle_ext_irq`, UART driver, injected-input `test_ext_context.s` | Real QEMU interrupt |
 | Nested trap policy | Original implementation | `mscratch` sentinel in `src/irq.s`; `TEST_NAME=nested` | Real controlled fault |
@@ -43,7 +43,7 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | UART interrupt input and ring | Phase 5 extension of upstream | 256-byte ring, FIFO drain, wrap/full buffer tests, `hw stats` IRQ and drop counts | Real QEMU UART interrupts |
 | PLIC claim/completion | Phase 5 extension of upstream | bounded vector dispatch, per-source counters, block and UART IRQ counts | Real QEMU interrupt controller |
 | LR/SC, AMO and interrupt-safe lock | Phase 5 implementation | `atomic.s`, `test_phase5`, `hw atomic` race demo | Real RISC-V A extension, single hart |
-| VirtIO MMIO split queue | Phase 5 implementation | descriptor/available/used rings and fences in `kernel/phase5.c`; QEMU block round trip | Real guest-driven DMA/device protocol |
+| VirtIO MMIO split queue | Phase 5 implementation | descriptor/available/used rings and fences in `kernel/hardware.c`; QEMU block round trip | Real guest-driven DMA/device protocol |
 | VirtIO block storage | Phase 5 implementation, used by Phase 6 | `hw test` sector I/O and `test_phase6_fs`/`test_phase6_persist` on a dedicated image | Real guest block I/O |
 | VFS and persistent file descriptors | Phase 6 implementation | TAR plus SFS1 block files, per-task offsets, `test_phase6_fs` and second-boot persistence | Real guest file I/O; flat 16-file limit |
 | Message queues and IPC | Phase 6 implementation | Four-message per-task queues, `test_phase6`, and native two-worker `ipc-demo` PASS | Real guest scheduling and data exchange |
@@ -58,17 +58,17 @@ extension is not claimed as a demonstrated algorithm unless a test uses it.
 | Pixel rendering and bitmap font | Phase 7 implementation | Back/front buffers, dirty transfer, clipped primitives, ASCII glyph sample in screenshot | Native RV32 software renderer |
 | VirtIO input | Phase 7 implementation | Guest event queues, QMP key/Shift/text/tablet/button/wheel injection with 11 guest assertions | Real QEMU input interrupts and guest event processing |
 | Desktop/window manager | Phase 8 implementation | Auto-started User Mode desktop task, QMP screenshots and input test for focus/move/minimize/restore/resize/close | Real guest compositor; four windows |
-| Graphical shell terminal | Phase 8 implementation | `exec_cmd` called from desktop worker; guarded print capture and QMP `echo phase8` test | Actual native shell path for a bounded command subset |
+| Graphical shell terminal | Phase 8 implementation | `exec_cmd` called from desktop worker; guarded print capture and QMP `echo desktop` test | Actual native shell path for a bounded command subset |
 | Live system monitor | Phase 8 implementation | Scheduler, memory, hardware ECALL snapshots in desktop worker | Real QEMU kernel/task statistics, not simulated cycles |
 | Graphical file and editor I/O | Phase 8 implementation | QMP File Manager create and Text Editor save; serial shell verified stored content | Real guest VirtIO filesystem, flat storage limit |
 | Concurrent GUI and guest tasks | Phase 8 implementation | QMP desktop remained visible while two independent ELF tasks ran | Real single-hart scheduling; desktop consumes one worker slot |
-| Instruction encoder/decoder | Phase 9 implementation | `phase9_model.c`, 112 Phase 9 assertions across the lab, GNU assembler/objdump comparison | Guest educational computation, real encoding reference |
+| Instruction encoder/decoder | Phase 9 implementation | `architecture_models.c`, 112 Phase 9 assertions across the lab, GNU assembler/objdump comparison | Guest educational computation, real encoding reference |
 | Pipeline and datapath models | Phase 9 implementation | Editable 12-word guest pipeline plus explicit IF/ID/EX/MEM/WB single-instruction datapath; byte/halfword memory, load-use stalls, forwarding, structural conflicts and branch prediction | Educational simulation, not QEMU pipeline |
 | Cache and branch predictor models | Phase 9 implementation | Configurable cache with block bytes/backing store, replacement/write policies; interactive predictors with target table and accuracy | Educational simulation, not QEMU cache or predictor |
 | Heap and page laboratory | Phase 9 implementation | First-fit split/coalesce model in guest, separate actual task-owned page allocation and kernel fragmentation telemetry | Simulated heap beside real guest allocator |
-| Bounded IRQ and task switch trace | Phase 9 implementation | `phase9_trace.c` records real timer/external/switch events and IRQ entry/ack/return cycle snapshots; validated User Mode copy | Real QEMU guest events, 16-entry ring |
+| Bounded IRQ and task switch trace | Phase 9 implementation | `event_trace.c` records real timer/external/switch events and IRQ entry/ack/return cycle snapshots; validated User Mode copy | Real QEMU guest events, 16-entry ring |
 | C-to-RISC-V compiler listing | Phase 9 implementation | GNU RV32 object disassembled at build and embedded in `arch-lab` | Actual compiler output, guest viewer |
-| Multi-hart startup and work distribution | Phase 10 advanced profile | `advanced/phase10.S`, `make phase10-test`; per-hart M/S stacks, atomic job claims and per-hart accounting on 1/2/4 QEMU harts | Real emulated harts; no physical speedup claim |
+| Multi-hart startup and work distribution | Phase 10 advanced profile | `advanced/supervisor_boot.S`, `make phase10-test`; per-hart M/S stacks, atomic job claims and per-hart accounting on 1/2/4 QEMU harts | Real emulated harts; no physical speedup claim |
 | Supervisor privilege and delegation | Phase 10 advanced profile | MRET into S, SRET into U, `medeleg` for U ECALL/page faults, `mideleg` for SSIP, M/S trap handlers and CLINT IPI checks | Real QEMU privileged ISA behavior |
 | Sv32 page tables and address spaces | Phase 10 advanced profile | Two roots, second-level 4 KiB code/data/stack leaves, `satp` switch, `sfence.vma`, distinct physical sentinels at one U VA | Real QEMU Sv32 translation in isolated profile |
 | Sv32 permissions and faults | Phase 10 advanced profile | U code RX, data R, stack RW; expected kernel, read-only, execute, first-/second-level invalid mapping faults verified by cause/address/PC | Real delegated page faults, fixed mappings |

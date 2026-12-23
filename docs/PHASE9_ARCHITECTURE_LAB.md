@@ -64,7 +64,7 @@ reports QEMU guest counter deltas for
 a bounded arithmetic loop. These counts are not physical CPU timing.
 
 `decode`/`encode` support representative R, I, S, B, U, and J encodings,
-including split signed branch/jump offsets. `tests/phase9_encoding.py`
+including split signed branch/jump offsets. `tests/instruction_encoding.py`
 compares reference machine words against GNU assembler and objdump.
 `compiler` shows actual GNU RV32 compiler output packaged during the app
 build from `compiler_examples.c`, including arithmetic, loops, conditions,
@@ -109,10 +109,10 @@ reports QEMU counter deltas with sampling overhead included.
 
 On 2026-12-02, `make test TEST_TIMEOUT=12` passed 22 primary-profile suites,
 including 112 Phase 9 assertions. `make test PROFILE=legacy TEST_TIMEOUT=12`
-passed 9 suites. `python3 tests/phase9_encoding.py` checked 13 GNU assembly
-instructions. Both `tests/phase8_qmp.py` and `tests/phase9_qmp.py` booted QEMU
+passed 9 suites. `python3 tests/instruction_encoding.py` checked 13 GNU assembly
+instructions. Both `tests/desktop_qmp.py` and `tests/architecture_qmp.py` booted QEMU
 with a guest GPU, keyboard, tablet, and TAR disc; Phase 9 exercised the native
-lab commands and all ten graphical lab views. The `phase7_gpu` regression
+lab commands and all ten graphical lab views. The `graphics_gpu` regression
 suite passed 13 checks. `readelf -h -A` reported ELF32
 RISC-V, 16-byte stack alignment, and RV32IMA/Zicsr/Zifencei attributes;
 `objdump -d` showed the guest handler's CSR operations and `mret`.

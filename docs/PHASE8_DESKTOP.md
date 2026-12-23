@@ -27,7 +27,7 @@ the guest VirtIO GPU. Rendering and privileged power requests are authorized
 only for the registered desktop task. Its authority is cleared on task exit
 so a reused task ID cannot inherit it.
 
-The palette is centralized in `kernel/phase8_draw.c`, with light (default) and dark
+The palette is centralized in `kernel/desktop_render.c`, with light (default) and dark
 variants and selectable accent colors. The dock marks open applications.
 Reusable guest widgets include buttons, labels, text fields and
 areas, checkboxes, radio choices, sliders, progress bars, tabs, menus,
@@ -86,16 +86,15 @@ the serial shell. In that mode `gui` reports that no VirtIO GPU is present.
 
 The main profile passed 21 QEMU suites with 358 assertions; legacy passed
 9 suites with 140 assertions. Build `build/rv32ima/virt-serial.elf` with
-`OUTPUT_DEV=2`, then run `python3 tests/phase8_qmp.py` to verify actual desktop
+`OUTPUT_DEV=2`, then run `python3 tests/desktop_qmp.py` to verify actual desktop
 pixels and mouse-driven window operations, native shell output in the GUI,
 two concurrent ELF tasks, Calculator, theme switching, File Manager disk
 creation, Text Editor persistence, and power-menu shutdown. The Phase 7
 GPU and input tests also passed after this integration. Exact commands and
 results are in [implementation status](IMPLEMENTATION_STATUS.md).
 
-The display is fixed at 640x480. GUI text is ASCII-only. The flat disk has
-no directories, so File Manager offers root-volume tabs instead of directory
-navigation. The desktop uses one of six worker slots and supports four
+The display is fixed at 640x480. GUI text is ASCII-only. File Manager lists files by root-relative path, showing the end of long names.
+Use the CLI to manage directories. The editor accepts root-relative paths. The desktop uses one of six worker slots and supports four
 windows. GUI terminal command capture is bounded to 512 bytes per command.
 The editor has a guest-only clipboard and appearance settings can persist to
 disk. Resizable QEMU scanout, full programmer controls, and a desktop-wide
