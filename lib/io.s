@@ -38,12 +38,7 @@ fn printc
     andi t0, s1, 1                     # if frmebuffer is active
     beqz t0, 3f
         mv a0, sp
-        lbu t0, (a0)
-        li t1, '\n'
-        bne t0, t1, 2f
-            call scr_println
-            j 3f
-2:      call scr_print
+        call scr_print
 
 3:
     pop s1, 8

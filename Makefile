@@ -32,10 +32,13 @@ TEST_TIMEOUT ?= 10
 # Include machine-specific configuration
 
 # Persistent user storage lives outside build/ so make clean preserves it.
-ifneq ($(filter run-cli run-gui,$(MAKECMDGOALS)),)
+ifneq ($(filter run-cli run-demo run-gui,$(MAKECMDGOALS)),)
 ifeq ($(PROFILE),rv32ima)
 BLOCK_IMAGE ?= smkos.img
 endif
+endif
+ifneq ($(filter run-demo run-gui,$(MAKECMDGOALS)),)
+DRIVE ?= apps/disc.tar
 endif
 include platforms/$(MACHINE).mk
 
@@ -134,7 +137,7 @@ TEST_OBJ_FILES += $(OBJDIR)/test_$(TEST_NAME).o
 
 #----------------------------------------
 
-.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-gui test clean gdb debug release disasm inspect test-cli test-gui test-terminal-apps test-legacy test-block test-vm test-release test-debug test-all phase10-advanced phase10-test
+.PHONY: compile build compile-tests build-test build-tests build-all run run-cli run-demo run-gui test clean gdb debug release disasm inspect test-cli test-gui test-terminal-apps test-legacy test-block test-vm test-release test-debug test-all phase10-advanced phase10-test
 
 default: $(BUILD)/$(MACHINE).bin
 
@@ -181,11 +184,21 @@ user-disk:
 ifneq ($(strip $(BLOCK_IMAGE)),)
 	@test -e "$(BLOCK_IMAGE)" || python3 -c 'import sys; open(sys.argv[1],"xb").truncate(1048576)' "$(BLOCK_IMAGE)"
 endif
+# Stream UART output directly to the host terminal for scrollback.
+run-demo: user-disk
+	@echo "Building SMKOS and the app archive for the serial console..."
+	@$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
+	@$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC) >/dev/null
+	@$(QEMU) -kernel $(BUILD)/$(MACHINE)-serial.elf
+
 run-cli: user-disk
 	$(MAKE) -s OUTPUT_DEV=5 $(BUILD)/$(MACHINE).elf
 	$(QEMU) -kernel $(BUILD)/$(MACHINE).elf
 
 run-gui: user-disk
+ifeq ($(DRIVE),apps/disc.tar)
+	@$(MAKE) -s -C apps disc TOOL=$(TOOL) CC=$(CC) >/dev/null
+endif
 	$(MAKE) -s OUTPUT_DEV=2 $(BUILD)/$(MACHINE)-serial.elf
 	qemu-system-riscv32 -machine virt -bios none -cpu rv32,pmp=true,$(QEMU_EXTENSIONS) \
 	  -m 64 -smp 1 -serial mon:stdio -display gtk \
@@ -216,6 +229,7 @@ test-gui:
 	$(MAKE) test TESTS=graphics_gpu GRAPHICS_DEVICES=1 TEST_TIMEOUT=20
 	python3 tests/desktop_qmp.py
 	python3 tests/gui_rework_qmp.py
+	python3 tests/gui_apps_qmp.py
 	python3 tests/architecture_qmp.py
 	python3 tests/desktop_stress.py
 

@@ -1,5 +1,9 @@
 # SMKOS command reference
 
+For the [CS-339 demonstration](CS339_DEMO.md), launch `make run-demo` from
+Ubuntu. Use `theme on`, `theme status` and `theme off` inside the guest.
+The text-screen launcher remains available for games.
+
 Enter commands at the guest prompt. Use help NAME or NAME --help. Examples use single spaces. Names containing spaces use double quotes. Formatting erases the attached disk.
 
 |Command|Example|Purpose and options|
@@ -60,7 +64,7 @@ Enter commands at the guest prompt. Use help NAME or NAME --help. Examples use s
 |decode|`decode 0x002081b3`|Instruction fields|
 |disasm|`disasm 0x80000000`|Inspect four instruction words|
 |benchmark|`benchmark`|100000 atomic increments|
-|theme|`theme on`|Serial ANSI on or off|
+|theme|`theme status`|Serial ANSI colors. Accepts on, off or status.|
 |settings|`settings`|Prompt and color|
 |run|`run hello-c`|Run TAR app with optional arguments|
 |archlab|`archlab help`|Native observations and simulated models|

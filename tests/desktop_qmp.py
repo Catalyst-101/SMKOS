@@ -185,10 +185,14 @@ def main():
                     key(sock,letter);time.sleep(.05)
                 calc=wait_pixel(sock,ppm,119,152,(37,99,235))
                 print("Calculator evaluated 2-1 on the guest")
+                # Wait for each focus transition. Sending all three taps in
+                # one burst can overflow the emulated tablet under load.
                 pointer(sock,25,180,True);pointer(sock,25,180,False)
+                wait_pixel(sock,ppm,160,110,(37,99,235))
                 pointer(sock,594,124,True);pointer(sock,594,124,False)
+                wait_pixel(sock,ppm,90,52,(37,99,235))
                 pointer(sock,25,370,True);pointer(sock,25,370,False)
-                time.sleep(.15)
+                wait_pixel(sock,ppm,160,110,(37,99,235))
                 pointer(sock,185,178,True);pointer(sock,185,178,False)
                 time.sleep(.25)
                 dark=wait_pixel(sock,ppm,100,40,(17,21,28))

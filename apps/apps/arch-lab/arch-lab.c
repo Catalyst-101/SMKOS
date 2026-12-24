@@ -87,6 +87,18 @@ static void encode(const char *arg)
     }
     if(d.format!=P9_R){u32 imm;if(!next_number(&arg,&imm))goto bad;d.immediate=(i32)imm;}
     while(*arg==' ')++arg;if(*arg||!p9_encode(&d,&word))goto bad;
+    if(d.format==P9_I){
+        prints("I-type  rd=x");printnum(d.rd);prints(" (");prints(abi[d.rd]);prints(")");
+        prints("  rs1=x");printnum(d.rs1);prints(" (");prints(abi[d.rs1]);prints(")");
+        prints("  immediate=");signed_value(d.immediate);printc('\n');
+        println("imm[11:0]     rs1    funct3  rd     opcode");
+        for(int i=31;i>=0;--i){
+            printc('0'+((word>>i)&1U));
+            if(i==20||i==15||i==7)prints("  ");
+            if(i==12)prints("     ");
+        }
+        printc('\n');
+    }
     prints("ENCODED: ");hex(word);prints(" bits=");binary(word);printc('\n');return;
 bad:println("Usage: archlab encode addi 1 2 12 (registers are numbers)");
 }
@@ -101,27 +113,33 @@ static void registers(void)
         println(classification(i));}
     prints("saved next PC=");hex(a.user_next_pc);printc('\n');
 }
+static u32 no_more(const char *p);
+static void alu_row(const char *op,u32 result)
+{
+    prints("LIVE RV32 ");prints(op);printc('=');hex(result);
+    u32 n=0;while(op[n])++n;
+    while(n++<5U)printc(' ');
+    prints("signed=");signed_value((i32)result);printc('\n');
+}
 static void alu(const char *arg)
 {
-    u32 a,b;const char *p=arg;if(!next_number(&p,&a)||!next_number(&p,&b)){
+    u32 a,b,r;const char *p=arg;
+    if(!next_number(&p,&a)||!next_number(&p,&b)||!no_more(p)){
         println("Usage: archlab alu A B");return;}
-    register u32 x __asm__("a0")=a,y __asm__("a1")=b,r;
-    __asm__ volatile("add %0,%1,%2":"=r"(r):"r"(x),"r"(y));
-    prints("LIVE RV32 add=");hex(r);prints(" signed=");signed_value((i32)r);printc('\n');
-    __asm__ volatile("sub %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE sub=");hex(r);printc('\n');
-    __asm__ volatile("and %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE and=");hex(r);printc('\n');
-    __asm__ volatile("or %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE or=");hex(r);printc('\n');
-    __asm__ volatile("xor %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE xor=");hex(r);printc('\n');
-    __asm__ volatile("sll %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE sll=");hex(r);printc('\n');
-    __asm__ volatile("sra %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE sra=");hex(r);printc('\n');
-    __asm__ volatile("slt %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE slt=");printnum(r);printc('\n');
-    __asm__ volatile("sltu %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE sltu=");printnum(r);printc('\n');
-    __asm__ volatile("mul %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE mul=");hex(r);printc('\n');
-    if(b){__asm__ volatile("div %0,%1,%2":"=r"(r):"r"(x),"r"(y));
-        prints("LIVE div=");hex(r);printc('\n');
-        __asm__ volatile("rem %0,%1,%2":"=r"(r):"r"(x),"r"(y));prints("LIVE rem=");hex(r);printc('\n');}
+    prints("Native RV32 operands   A=");signed_value((i32)a);
+    prints("   B=");signed_value((i32)b);printc('\n');
+    /* Let GCC preserve operands across output calls. a0/a1 are volatile. */
+#define RUN_OP(op) do { \
+    __asm__ volatile(#op " %0,%1,%2":"=r"(r):"r"(a),"r"(b)); \
+    alu_row(#op,r); \
+} while(0)
+    RUN_OP(add);RUN_OP(sub);RUN_OP(and);RUN_OP(or);RUN_OP(xor);
+    RUN_OP(sll);RUN_OP(sra);RUN_OP(slt);RUN_OP(sltu);RUN_OP(mul);
+    if(b){RUN_OP(div);RUN_OP(rem);}
     else println("Division by zero skipped");
-    println("NOT is ~a (xori a,-1 pseudoinstruction); 32-bit wrap is modulo 2^32.");
+#undef RUN_OP
+    __asm__ volatile("xori %0,%1,-1":"=r"(r):"r"(a));
+    alu_row("not",r);
 }
 static void representation(const char *arg)
 {
@@ -193,18 +211,32 @@ static void pipeline(const char *option)
     prints("hazard mode=");println(mode==P9_STALL?"stall":
         mode==P9_FORWARD?"forward":mode==P9_STRUCTURAL?"structural":
         mode==P9_PREDICT?"predict":"none");
-    while(!p.halted){p9_pipeline_step(&p);prints("cycle ");printnum(p.cycle);
-        for(u32 i=0;i<5U;++i){printc(' ');if(p.stage[i]==0xffffffffU)printc('-');
-            else {P9Instruction d;p9_decode(p.word[p.stage[i]],&d);prints(d.name);}}
-        printc('\n');}
+    println("Cycle   IF       ID       EX       MEM      WB       Events");
+    while(!p.halted){
+        u32 cycle=p.cycle+1,stalls=p.stalls,fw=p.forwards;
+        printnum(cycle);prints(cycle<10?"       ":cycle<100?"      ":"     ");
+        for(u32 i=0;i<5U;++i){
+            const char *name="-";
+            P9Instruction d;
+            if(p.stage[i]!=0xffffffffU&&p9_decode(p.word[p.stage[i]],&d))name=d.name;
+            prints(name);
+            u32 n=0;while(name[n])++n;
+            while(n++<9U)printc(' ');
+        }
+        p9_pipeline_step(&p);
+        if(p.stalls!=stalls)prints("STALL ");
+        if(p.forwards!=fw){prints("FORWARD x");printnum(p.forwards-fw);}
+        printc('\n');
+    }
+    prints("Total cycles=");printnum(p.cycle);printc('\n');
     prints("SIMULATED retired=");printnum(p.retired);prints(" stalls=");printnum(p.stalls);
     prints(" forwards=");printnum(p.forwards);prints(" faults=");printnum(p.faults);
-    prints(" structural=");printnum(p.structural_stalls);
+    prints("\nstructural=");printnum(p.structural_stalls);
     prints(" predictions=");printnum(p.predictor.predictions);
     prints(" misses=");printnum(p.predictor.misses);
     prints(" x3=");printnum(p.registers[3]);prints(" x5=");printnum(p.registers[5]);printc('\n');
-    if(p.retired){prints("SIMULATED CPI=");fixed2(p.cycle*100U/p.retired);
-        prints(" IPC=");fixed2(p.retired*100U/p.cycle);printc('\n');}
+    if(p.retired){prints("SIMULATED CPI=");fixed2((p.cycle*100U+p.retired/2)/p.retired);
+        prints(" IPC=");fixed2((p.retired*100U+p.cycle/2)/p.cycle);printc('\n');}
 }
 static void hazards(void)
 {
@@ -216,7 +248,7 @@ static void hazards(void)
                mode==3U?"structural ":"predict ");
         prints("cycle=");printnum(p.cycle);prints(" stalls=");printnum(p.stalls);
         prints(" forwards=");printnum(p.forwards);
-        prints(" structural=");printnum(p.structural_stalls);
+        prints("\nstructural=");printnum(p.structural_stalls);
         prints(" prediction misses=");printnum(p.predictor.misses);
         prints(" x5=");printnum(p.registers[5]);
         printc('\n');}
@@ -238,11 +270,19 @@ static void datapath(const char *arg)
 {
     u32 word;P9Instruction d;
     static P9Datapath path;
-    if(!number(arg,&word)||!p9_decode(word,&d)||
+    if(!next_number(&arg,&word)||!no_more(arg)||!p9_decode(word,&d)||
        !p9_datapath_reset(&path,word)){
         println("Usage: archlab datapath HEX");return;}
     prints("SIMULATED datapath for ");println(d.name);
     path.registers[1]=5U;path.registers[2]=3U;path.memory[0]=0x12345678U;
+    prints("IR=");hex(word);prints("   ");printc("?RISBUJ"[d.format]);
+    prints("-type   opcode=");hex(d.opcode);prints("   ");println(d.meaning);
+    if(d.format==P9_R){
+        prints("x");printnum(d.rs1);printc('=');hex(path.registers[d.rs1]);
+        prints("  x");printnum(d.rs2);printc('=');hex(path.registers[d.rs2]);
+    }
+    if(path.reg_write){prints("  Before WB  x");printnum(d.rd);printc('=');hex(path.registers[d.rd]);}
+    printc('\n');
     prints("RegWrite=");printnum(path.reg_write);
     prints(" ALUSrc=");printnum(path.alu_src);
     prints(" MemRead=");printnum(path.mem_read);
@@ -252,7 +292,7 @@ static void datapath(const char *arg)
     prints(" Jump=");printnum(path.jump);printc('\n');
     static const char *const stage[5]={"IF","ID","EX","MEM","WB"};
     for(u32 i=0;i<5U&&!path.fault;++i){
-        prints(stage[i]);prints(" PC=");hex(path.pc);
+        prints(stage[i]);prints(i==3?" PC=":"  PC=");hex(path.pc);
         p9_datapath_step(&path);
         prints(" ALU=");hex(path.alu_result);
         prints(" MDR=");hex(path.memory_result);
@@ -261,7 +301,7 @@ static void datapath(const char *arg)
     if(path.fault)println("SIMULATED alignment or memory fault");
     else {prints("SIMULATED x");printnum(d.rd);prints("=");
         hex(path.registers[d.rd]);prints(" memory[0]=");hex(path.memory[0]);
-        prints(" cycles=5; single-cycle design=1 long cycle\n");}
+        prints(" cycles=");printnum(path.cycles);printc('\n');}
 }
 static P9Cache cache_model;
 static void cache(const char *option)
@@ -294,6 +334,7 @@ static void cache(const char *option)
             }
         }
     }
+    if(!no_more(option))goto cache_usage;
     if(!p9_cache_init(cache_state,capacity,block,ways,replacement,write_back,write_allocate)){
         println("Invalid cache: <=32 power-of-two blocks, ways divide lines");return;}
     static const u32 sequential[]={0,4,16,0,64,128,0,4};
@@ -304,11 +345,16 @@ static void cache(const char *option)
     println(write_allocate?"/write-allocate":"/no-write-allocate");
     prints("capacity=");printnum(capacity);prints(" block=");printnum(block);
     prints(" ways=");printnum(ways);printc('\n');
+    prints("sets=");printnum(cache_state->sets);
+    prints(" replacement=");println(replacement==P9_LRU?"LRU":replacement==P9_FIFO?"FIFO":"random");
     for(u32 i=0;i<8U;++i){u32 hit=p9_cache_access(cache_state,addresses[i],i==4U);
-        prints("addr=");hex(addresses[i]);prints(hit?" hit":" miss");printc('\n');}
+        prints("addr=");hex(addresses[i]);prints(i==4U?" W":" R");
+        prints(" tag=");hex(addresses[i]/block/cache_state->sets);
+        prints(" index=");printnum(addresses[i]/block%cache_state->sets);
+        prints(" offset=");printnum(addresses[i]%block);prints(hit?" hit":" miss");printc('\n');}
     prints("SIMULATED hits=");printnum(cache_state->hits);prints(" misses=");printnum(cache_state->misses);
     prints(" evictions=");printnum(cache_state->evictions);prints(" memory writes=");printnum(cache_state->writes);
-    prints(" hit%=");printnum(cache_state->hits*100U/(cache_state->hits+cache_state->misses));
+    prints("\nhit%=");fixed2(cache_state->hits*10000U/(cache_state->hits+cache_state->misses));
     prints(" AMAT centicycles=");
     printnum(100U+cache_state->misses*1000U/(cache_state->hits+cache_state->misses));printc('\n');
     for(u32 set=0;set<cache_state->sets;++set)for(u32 way=0;way<cache_state->ways;++way){
@@ -316,7 +362,7 @@ static void cache(const char *option)
         prints("set=");printnum(set);prints(" way=");printnum(way);
         prints(" valid=");printnum(line->valid);prints(" dirty=");printnum(line->dirty);
         prints(" tag=");hex(line->tag);
-        if(line->valid){prints(" bytes=");
+        if(line->valid){prints("\n  bytes=");
             for(u32 j=0;j<cache_state->block_bytes&&j<4U;++j){hex(line->data[j]);printc(' ');}}
         printc('\n');
     }
@@ -354,7 +400,7 @@ static void allocation(void)
     p9_heap_alloc(&heap,32U,&last);p9_heap_free(&heap,middle);
     println("SIMULATED 256-byte first-fit heap after three splits and middle free");
     for(u32 i=0;i<heap.count;++i){
-        prints("offset=");printnum(heap.start[i]);prints(" bytes=");
+        prints("offset=");printnum(heap.start[i]);prints("\n  bytes=");
         printnum(heap.size[i]);prints(heap.used[i]?" used\n":" free\n");
     }
     prints("SIMULATED fragmentation bytes=");
@@ -448,6 +494,7 @@ static void calculator(const char *arg)
     if(prefix(p,"cpi")){
         p+=3;if(!next_number(&p,&a)||!next_number(&p,&b)||!no_more(p)||
            !a||!b||a>1000000U||b>1000000U)goto usage;
+        prints("Retired instructions=");printnum(a);prints(" cycles=");printnum(b);printc('\n');
         prints("SIMULATED CPI=");fixed2(b*100U/a);
         prints(" IPC=");fixed2(a*100U/b);printc('\n');return;
     }
@@ -486,7 +533,7 @@ usage:
 }
 static void compiler(void)
 {
-    println("GNU RV32 cross-compiler output packaged during build; source -> machine word -> assembly");
+    println("GNU RV32 cross-compiler output (object excerpts, up to six instructions)");
     for(u32 i=0;i<sizeof(phase9_compiler_lines)/sizeof(phase9_compiler_lines[0]);++i)
         println(phase9_compiler_lines[i]);
     println("Register choices and instructions change with optimization settings.");
@@ -586,6 +633,7 @@ int main(int argc,char *argv[])
     if(same(arg,"perf")){performance();return 0;}
     if(prefix(arg,"calc")){calculator(arg+4);return 0;}
     if(prefix(arg,"bench")){benchmark(arg+5);return 0;}
+    if(prefix(arg,"compiler")&&!same(arg,"compiler")){println("compiler takes no arguments");return 0;}
     if(same(arg,"compiler")){compiler();return 0;}
     println("Unknown lab command; use archlab help");return 1;
 }

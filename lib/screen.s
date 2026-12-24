@@ -85,110 +85,81 @@ fn scr_get_size
 endfn
 
 
-# Copies string to screen memory at the cursor position
-# Arguments:
-#     a0 - a pointer to the beginning of the string
-# Returns:
-#     a0 - x position of the cursor
-#     a1 - y position of the cursor
+# a0 = NUL-terminated text. Return the new cursor in a0,a1.
+fn scr_println
+    li a1, 1
+    j scr_write
+endfn
+
 fn scr_print
+    li a1, 0
+    j scr_write
+endfn
+
+# Keep the cursor in registers across scroll. Never copy controls into
+# the cell array, even when a single call spans several screenfuls.
+fn scr_write
     stack_alloc 32
     push s0, 24
     push s1, 20
+    push a0, 16
+    push a1, 12
+    call scr_get_size
     push a0, 8
     push a1, 4
-    call strlen                     # get string length
-    push a0, 0                      # and push it to the stack
-
-    call scr_get_size
+    call get_cursor_pos
     mv s0, a0
     mv s1, a1
-
-    call get_cursor_offset          # get cursor offset
-    screen_addr a1                  # load screen address..
-    mv t1, a1                       # copy screen address to t1
-    add a1, a1, a0                  # ...and increase it by the offset
-
-    pop t2, 0                       # retrieve string length
-    add t2, t2, a1                  # and compute the end address
-
-    mul t0, s0, s1                  # number of bytes in the screen buffer (width*height)
-    add t0, t0, t1                  # compute the end address of the screen
-
-    ble t2, t0, 1f                  # skip if string fits on the screen, scroll otherwise
-        sub t0, t2, t0              # compute how many lines to scroll...
-        mv a0, s0                   # a0 = screen buffer width
-        mv t0, a0
-        divu a0, t0, a0
-        mul t0, t0, a0              # and adjust the start address (a1) accordingly
-        sub a1, a1, t0
-        push a1, 0                  # preserver the start address on the stack
-        call scroll                 # and scroll
-        screen_addr t1
-        pop a1, 0
-
 1:
-    pop a0, 8                       # retrieve pointer to string
+    pop t0, 16
+    beqz t0, 2f
+    lbu t1, (t0)
+    beqz t1, 2f
+    inc t0
+    push t0, 16
+    li t2, 10
+    beq t1, t2, 4f
+    li t2, 13
+    bne t1, t2, 3f
+    li s0, 0
+    j 1b
 2:
-    lbu t0, (a0)                    # Load a single byte of a string
-    beqz t0, 3f                     # Exit loop if \0
-        sb t0, (a1)                     # Write character to screen memory
-        inc a0                          # Increment string pointer
-        inc a1                          # Increment screen memory pointer
-        j 2b
+    pop t1, 12
+    beqz t1, 5f
+    push zero, 12
+    j 4f
 3:
-    sub a0, a1, t1                  # Compute offset for new cursor position
-    call set_cursor_pos_from_offset
-
-    pop s0, 24
+    li t2, 32
+    bgeu t1, t2, 6f
+    mv t1, t2
+6:
+    pop t2, 8
+    mul t0, s1, t2
+    add t0, t0, s0
+    screen_addr a0
+    add t0, t0, a0
+    sb t1, (t0)
+    inc s0
+    bltu s0, t2, 1b
+4:
+    li s0, 0
+    inc s1
+    pop t2, 4
+    bltu s1, t2, 1b
+    call scroll
+    dec s1
+    j 1b
+5:
+    mv a0, s0
+    mv a1, s1
+    call set_cursor_pos
+    mv a0, s0
+    mv a1, s1
     pop s1, 20
+    pop s0, 24
     stack_free 32
     ret
 endfn
-
-
-# Copies string to screen memory and sets cursor to a new line
-# Arguments:
-#     a0 - pointer to the beginning of the string
-# Returns:
-#     a0 - x position of the cursor
-#     a1 - y position of the cursor
-#     a5 - error code
-fn scr_println
-    stack_alloc
-    beqz a0, 1f                        # handle null pointer
-
-    push a0, 8
-    push s1, 4
-
-    call scr_get_size
-    mv s1, a1
-
-    pop a0, 8
-    call scr_print                     # Print text at cursor position
-    setz a0                            # Set cursor_x to 0
-    inc a1                             # increment cursor_y
-
-    blt a1, s1, 2f                     # if cursor_y < SCREEN_HEIGHT jump to end
-        dec a1
-        push a0, 8
-        push a1, 4
-        call scroll                    # scroll screen content up
-        pop a1, 4
-        pop a0, 8
-1:                                     # handling null
-    li a5, 2                           # set error code
-    j 3f
-2:  call set_cursor_pos                # set cursor position to a new value
-    setz a5                            # exit code
-3:
-    call get_cursor_pos                # and get it (for return)
-
-    pop s1, 4
-    stack_free
-    ret
-endfn
-
 
 # Sets cursor position
 # a0 - cursor x position

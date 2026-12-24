@@ -257,6 +257,26 @@ u32 p9_heap_fragmentation(const P9HeapSim *h)
     return free_bytes-largest;
 }
 
+/* The first IF slot is occupied at the start of cycle one.
+   Each step completes one cycle, including the final WB. */
+static void pipeline_fetch(P9Pipeline *p)
+{
+    u32 *s=p->stage;
+    u32 fetched=p->pc++;
+    s[0]=fetched;p->stage_predicted_next[0]=p->pc;
+    if(p->mode==P9_PREDICT){
+        P9Instruction d;
+        if(p9_decode(p->word[fetched],&d)){
+            u32 guess=d.format==P9_J||
+                (d.format==P9_B&&p->predictor.counter[fetched&7U]>=2U);
+            if(guess){
+                p->pc=(u32)((i32)fetched+d.immediate/4);
+                p->stage_predicted_next[0]=p->pc;
+            }
+        }
+    }
+}
+
 void p9_pipeline_reset(P9Pipeline *p,const u32 *words,u32 count,u32 mode)
 {
     if(!p)return;zero(p,sizeof(*p));
@@ -266,6 +286,8 @@ void p9_pipeline_reset(P9Pipeline *p,const u32 *words,u32 count,u32 mode)
     p->program_length=count;p->mode=mode<=P9_PREDICT?mode:P9_FORWARD;
     p9_predictor_reset(&p->predictor,P9_TWO_BIT);
     for(u32 i=0;i<5U;++i)p->stage[i]=0xffffffffU;
+    if(count)pipeline_fetch(p);
+    else p->halted=1;
 }
 static u32 writes_register(const P9Instruction *d)
 {return d->rd && d->format!=P9_S && d->format!=P9_B;}
@@ -419,19 +441,7 @@ void p9_pipeline_step(P9Pipeline *p)
         if(p->mode==P9_STRUCTURAL&&structural_busy&&p->pc<p->program_length){
             s[0]=invalid;++p->structural_stalls;
         }else if(p->pc<p->program_length){
-            u32 fetched=p->pc++;
-            s[0]=fetched;p->stage_predicted_next[0]=p->pc;
-            if(p->mode==P9_PREDICT){
-                P9Instruction d;
-                if(p9_decode(p->word[fetched],&d)){
-                    u32 guess=d.format==P9_J||
-                        (d.format==P9_B&&p->predictor.counter[fetched&7U]>=2U);
-                    if(guess){
-                        p->pc=(u32)((i32)fetched+d.immediate/4);
-                        p->stage_predicted_next[0]=p->pc;
-                    }
-                }
-            }
+            pipeline_fetch(p);
         }else s[0]=invalid;
     }
     if(p->pc>=p->program_length){

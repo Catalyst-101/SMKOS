@@ -6,6 +6,7 @@
 enum { P9_EVENT_TIMER=1, P9_EVENT_EXTERNAL=2, P9_EVENT_SWITCH=3 };
 typedef struct {
     u32 tick, kind, source, task, pc;
+    /* Switch records use entry for frame saved and return for frame installed. */
     u32 entry_cycle, ack_cycle, return_cycle;
 } P9TraceEvent;
 typedef struct { u32 count, total; P9TraceEvent event[16]; } P9Trace;
@@ -15,7 +16,7 @@ void phase9_note_timer_return(void);
 void phase9_note_external(u32 source,u32 interrupted_pc);
 void phase9_note_external_ack(void);
 void phase9_note_external_return(void);
-void phase9_note_switch(u32 old_task,u32 new_task,u32 next_pc);
+void phase9_note_switch(u32 old_task,u32 new_task,u32 next_pc,u32 saved_cycle);
 void phase9_ecall(u32 *frame);
 
 /* Pure guest-side teaching models. None of these counts represents QEMU's

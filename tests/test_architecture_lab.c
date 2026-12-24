@@ -78,11 +78,13 @@ int main(void)
     check("pipeline store/load",pipe.memory[0],8);
     check("pipeline result",pipe.registers[5],16);
     check("pipeline load-use stall",pipe.stalls,1);
-    check("pipeline forwarding",pipe.forwards>0U,1);
+    check("pipeline forwarded operands",pipe.forwards,4);
+    check("forward cycles including fill and drain",pipe.cycle,11);
     p9_pipeline_reset(&pipe,program,6,P9_STALL);
     for(u32 i=0;i<40U&&!pipe.halted;++i)p9_pipeline_step(&pipe);
     check("stall-only result",pipe.registers[5],16);
-    check("stall-only slower",pipe.cycle>11U,1);
+    check("stall-only bubbles",pipe.stalls,6);
+    check("stall-only cycles including fill and drain",pipe.cycle,16);
     P9Instruction branch={0};branch.format=P9_B;branch.opcode=0x63U;
     branch.rs1=1;branch.rs2=1;branch.immediate=8;
     check("encode branch sequence",p9_encode(&branch,&word),1);

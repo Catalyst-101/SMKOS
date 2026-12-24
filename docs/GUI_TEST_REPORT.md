@@ -1,5 +1,20 @@
 # Native GUI test report
 
+## 2026-12-23 Desktop fixes
+
+`make -s test-gui` passed the GPU assertions, desktop, keypad, editor,
+[application and timer checks](../tests/gui_apps_qmp.py), ten Architecture
+Lab views and stress tests. `make -s test TESTS=desktop` passed 13 checks.
+The test snapshot uses static storage to avoid exceeding a 4 KiB task stack.
+The checkout run of `python3 -B tests/gui_apps_qmp.py` produced the
+[guest screenshots](DESKTOP_GUIDE.md). The test used a disposable image.
+The original `smkos.img` checksum matched after both GUI and CLI tests.
+The scheduler-driven minute initially took about 72 seconds under load.
+The final clock uses RTC seconds for the independent timers. In a separate
+QMP run the one-minute countdown reached zero after about 60.2 host seconds
+with two-second polling. The expired state displayed TIME IS UP and Reset
+refilled the bar. The application test passed again on the final checkout.
+
 Updated 2026-12-03. Commands ran in a Linux-native WSL copy of this source
 using `riscv64-unknown-elf-gcc` and `qemu-system-riscv32`. The Windows working
 tree was not committed. QMP drives the actual VirtIO tablet and keyboard;

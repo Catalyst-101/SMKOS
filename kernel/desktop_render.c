@@ -223,17 +223,57 @@ static void editor_area(const P8DesktopState *s,const P8Window *w,
     p8_gfx_text(x+358,y+(int)w->height-65,count,p->text,0);
     (void)inner;
 }
+static void metric(int x,int y,int width,const char *caption,u32 value,const Palette *p)
+{
+    char num[16];number(value,num);
+    p8_gfx_fill(x,y,width,39,p->secondary);
+    p8_gfx_text(x+9,y+7,caption,p->muted,0);
+    p8_gfx_text(x+9,y+23,num,p->text,0);
+}
+static void stage_strip(int x,int y,int inner,const P8DesktopState *s,const Palette *p,int path)
+{
+    static const char *const stages[]={"IF","ID","EX","MEM","WB"};
+    static const char *const phases[]={"FETCH","DECODE","EXECUTE","MEMORY","WRITE"};
+    int stride=inner/5;
+    for(u32 i=0;i<5;++i){
+        int left=x+(int)i*stride;
+        u32 active=path?s->lab_datapath_phase==i:s->lab_stages[i][0]!='-';
+        p8_gfx_fill(left,y,stride-5,49,active?p->elevated:p->secondary);
+        p8_gfx_fill(left,y,stride-5,3,active?p->accent:p->border);
+        p8_gfx_text(left+9,y+12,stages[i],active?p->accent:p->muted,0);
+        p8_gfx_text(left+9,y+30,path?phases[i]:s->lab_stages[i],active?p->text:p->muted,0);
+    }
+}
 static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
 {
     int x=(int)w->x+14,y=(int)w->y+38;
     int inner=(int)w->width-28;
     if(w->app==P8_TERMINAL) {
-        scroll_panel(x,y,inner,(int)w->height-80,p);
+        int area=(int)w->height-84;
+        p8_gfx_fill(x,y,inner,area,p->secondary);
+        int row=(area-8)/P8_LINES;
         for(u32 i=0;i<P8_LINES;++i)
-            p8_gfx_text(x+8,y+11+(int)i*17,s->terminal_lines[i],
-                        s->terminal_colors[i] ? p->accent : p->text,(u32)(inner-24));
-        field(x,y+(int)w->height-72,inner,s->terminal_input,p);
-        p8_gfx_text(x+5,y+(int)w->height-39,"ENTER RUNS SHELL COMMAND",p->muted,0);
+            p8_gfx_text(x+8,y+7+(int)i*row,s->terminal_lines[i],
+                        s->terminal_colors[i]?p->accent:p->text,(u32)(inner-24));
+        if(s->terminal_total>P8_LINES){
+            int track=area-8;
+            int thumb=track*P8_LINES/s->terminal_total;
+            if(thumb<8)thumb=8;
+            int top=track-thumb-(track-thumb)*s->terminal_offset/(s->terminal_total-P8_LINES);
+            p8_gfx_fill(x+inner-6,y+4,2,track,p->border);
+            p8_gfx_fill(x+inner-7,y+4+top,4,thumb,p->accent);
+        }
+        char visible[P8_COMMAND];
+        u32 cursor=s->terminal_cursor<P8_COMMAND?s->terminal_cursor:0;
+        u32 columns=(inner-22)/6,start=cursor>columns?cursor-columns:0,n=0;
+        while(n<columns&&start+n<P8_COMMAND-1&&s->terminal_input[start+n]){
+            visible[n]=s->terminal_input[start+n];++n;
+        }
+        visible[n]=0;
+        field(x,y+area+6,inner,visible,p);
+        if(s->focused<P8_WINDOWS&&s->windows[s->focused].app==P8_TERMINAL)
+            p8_gfx_fill(x+6+(int)(cursor-start)*6,y+area+12,1,11,p->accent);
+        p8_gfx_text(x+4,y+area+34,"ENTER  RUN     UP/DOWN  HISTORY     PGUP/PGDN  SCROLL",p->muted,0);
     } else if(w->app==P8_MONITOR) {
         label(x,y,"LIVE KERNEL STATE",p);
         value_line(x,y+20,"TASKS",s->tasks,p);
@@ -252,19 +292,33 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
         tabs(x,y,"ARCHIVE","DISK",s->file_source==2U,p);
         p8_gfx_text(x+192,y+7,s->file_source==2U?"DISK FILE PATHS":"READ ONLY TAR",
                     p->muted,(u32)(inner-196));
-        scroll_panel(x,y+29,inner,155,p);
+        p8_gfx_fill(x,y+29,inner,155,p->secondary);
+        if(s->file_count>P8_FILES){
+            int pages=(s->file_count+P8_FILES-1U)/P8_FILES;
+            p8_gfx_fill(x+inner-6,y+33,2,147,p->border);
+            p8_gfx_fill(x+inner-7,y+33+(int)(s->file_start/P8_FILES)*147/pages,
+                        4,147/pages,p->accent);
+        }
         for(u32 i=0;i<P8_FILES;++i)if(s->files[i][0]){
             table_row(x+3,y+31+(int)i*18,inner-10,
-                      s->files[i],i==s->file_selected,p);
+                      s->files[i],i+s->file_start==s->file_selected,p);
             char size[16];number(s->file_sizes[i],size);
             p8_gfx_text(x+inner-56,y+36+(int)i*18,size,p->muted,48);
         }
         p8_gfx_text(x+4,y+192,s->file_preview,p->muted,(u32)(inner-8));
-        button(x,y+(int)w->height-70,72,22,
-               s->file_source==2U?"NEW":"NO WRITE",p,0);
-        button(x+78,y+(int)w->height-70,72,22,"OPEN",p,0);
-        button(x+156,y+(int)w->height-70,72,22,
-               s->file_source==2U?"DELETE":"NO DELETE",p,0);
+        int bottom=y+(int)w->height-70;
+        const char *action=s->file_kind==FILE_TEXT?"OPEN":
+            s->file_kind==FILE_ELF?"SPAWN":s->file_kind==FILE_PROGRAM?"RUN":
+            s->file_kind==FILE_LAB?"OPEN LAB":"INFO";
+        if(s->file_source==2U){
+            button(x,bottom,72,22,"NEW",p,0);
+            button(x+156,bottom,72,22,"DELETE",p,0);
+        }else p8_gfx_text(x+4,bottom+7,"READ ONLY",p->muted,0);
+        button(x+78,bottom,72,22,action,p,1);
+        if(s->file_count>P8_FILES){
+            button(x+inner-94,bottom,44,22,"PREV",p,0);
+            button(x+inner-44,bottom,44,22,"NEXT",p,0);
+        }
     } else if(w->app==P8_CALCULATOR) {
         tabs(x,y,"DECIMAL","PROGRAM",s->calculator_mode,p);
         field(x,y+29,inner,s->calculator_input,p);
@@ -305,20 +359,38 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
                         p->muted,(u32)(inner-78));
         }
     } else if(w->app==P8_CLOCK) {
-        char t[16]; clock_text(s->rtc_seconds,t);
-        p8_gfx_text(x+18,y+14,t,p->accent,0);
-        value_line(x,y+45,"UPTIME MS",s->uptime_ms,p);
-        value_line(x,y+63,"STOPWATCH MS",s->stopwatch_ticks*s->tick_ms,p);
-        value_line(x,y+81,"TIMER LEFT MS",s->timer_ticks*s->tick_ms,p);
-        button(x,y+113,90,25,"SW START",p,0);
-        button(x+98,y+113,72,25,"SW RESET",p,0);
-        button(x,y+146,90,25,"TIMER",p,s->timer_running);
+        char t[16];
+        int half=(inner-8)/2;
+        for(int i=0;i<2;++i){
+            int left=x+i*(half+8);
+            p8_gfx_fill(left,y,half,48,p->secondary);
+            p8_gfx_text(left+12,y+9,i?"SYSTEM UPTIME":"CLOCK  /  UTC",p->muted,0);
+            clock_text(i?s->uptime_ms/1000U:s->rtc_seconds,t);
+            p8_gfx_text(left+12,y+28,t,p->accent,0);
+        }
+        p8_gfx_text(x,y+68,"STOPWATCH",p->muted,0);
+        p8_gfx_text(x+188,y+68,"COUNTDOWN",p->muted,0);
+        clock_text(s->stopwatch_seconds,t);
+        p8_gfx_text(x,y+87,t,p->text,0);
+        clock_text(s->timer_seconds,t);
+        p8_gfx_text(x+188,y+87,t,p->text,0);
+        button(x,y+113,90,25,s->stopwatch_running?"PAUSE WATCH":
+               s->stopwatch_seconds?"RESUME WATCH":"START WATCH",p,s->stopwatch_running);
+        button(x+98,y+113,72,25,"RESET",p,0);
+        button(x,y+146,90,25,s->timer_running?"PAUSE TIMER":
+               !s->timer_seconds?"RESTART":s->timer_seconds<s->timer_total_seconds?"RESUME":"START TIMER",p,s->timer_running);
         button(x+98,y+146,72,25,"RESET",p,0);
         button(x,y+179,90,25,"+1 MIN",p,0);
         button(x+98,y+179,72,25,"-1 MIN",p,0);
-        u32 percent=s->timer_total_ticks?
-            s->timer_ticks*100U/s->timer_total_ticks:0U;
-        progress(x,y+219,inner-12,percent,p);
+        p8_gfx_text(x+188,y+122,s->stopwatch_running?"WATCH RUNNING":"WATCH STOPPED",p->muted,0);
+        p8_gfx_text(x+188,y+155,s->timer_running?"TIMER RUNNING":
+                    s->timer_seconds?"TIMER STOPPED":"TIME IS UP",s->timer_seconds?p->muted:p->warn,0);
+        clock_text(s->timer_total_seconds,t);
+        p8_gfx_text(x+188,y+188,"DURATION",p->muted,0);
+        p8_gfx_text(x+260,y+188,t,p->text,0);
+        u32 percent=s->timer_total_seconds?s->timer_seconds*100U/s->timer_total_seconds:0U;
+        progress(x,y+219,inner,percent,p);
+        p8_gfx_text(x,y+239,"TIME REMAINING  /  HOURS : MINUTES : SECONDS",p->muted,0);
     } else if(w->app==P8_SETTINGS) {
         label(x,y,"APPEARANCE",p);
         checkbox(x,y+24,"DARK THEME",s->theme,p);
@@ -337,63 +409,90 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
         button(x+276,y,65,22,"REGS",p,s->lab_page==4U);
         button(x+345,y,65,22,"MEM",p,s->lab_page==5U);
         if(s->lab_page==0U){
-            label(x,y+36,"SIMULATED RV32 FIVE-STAGE PIPELINE",p);
-            static const char *const stages[5]={"IF","ID","EX","MEM","WB"};
-            for(u32 i=0;i<5U;++i){
-                p8_gfx_text(x,y+57+(int)i*22,stages[i],p->accent,0);
-                p8_gfx_text(x+52,y+57+(int)i*22,s->lab_stages[i],p->text,150);
-            }
-            value_line(x,y+173,"CYCLE",s->lab_cycle,p);
-            value_line(x,y+190,"RETIRED",s->lab_retired,p);
-            value_line(x+190,y+173,"STALLS",s->lab_stalls,p);
-            value_line(x+190,y+190,"FORWARDS",s->lab_forwards,p);
-            value_line(x,y+207,"X5 RESULT",s->lab_reg5,p);
-            p8_gfx_text(x+190,y+207,s->lab_mode==P9_STALL?"STALL":
-                        s->lab_mode==P9_FORWARD?"FORWARD":
-                        s->lab_mode==P9_STRUCTURAL?"SHARED MEM":
-                        s->lab_mode==P9_PREDICT?"PREDICT":"NO HAZARDS",p->muted,0);
-            value_line(x,y+225,"STRUCTURAL",s->lab_structural,p);
-            value_line(x+190,y+225,"PRED MISS",s->lab_prediction_misses,p);
+            p8_gfx_text(x,y+37,"SIMULATED  /  FIVE-STAGE RV32",p->muted,0);
+            p8_gfx_text(x+258,y+37,s->lab_mode==P9_STALL?"STALL ONLY":
+                        s->lab_mode==P9_FORWARD?"FORWARDING":
+                        s->lab_mode==P9_STRUCTURAL?"SHARED MEMORY":
+                        s->lab_mode==P9_PREDICT?"PREDICTION":"IGNORE HAZARDS",p->accent,0);
+            stage_strip(x,y+57,inner,s,p,0);
+            int col=inner/4;
+            metric(x,y+119,col-5,"CYCLES",s->lab_cycle,p);
+            metric(x+col,y+119,col-5,"RETIRED",s->lab_retired,p);
+            metric(x+2*col,y+119,col-5,"STALLS",s->lab_stalls,p);
+            metric(x+3*col,y+119,col-5,"FORWARDS",s->lab_forwards,p);
+            value_line(x,y+174,"STRUCTURAL STALLS",s->lab_structural,p);
+            value_line(x+209,y+174,"PREDICT MISSES",s->lab_prediction_misses,p);
+            value_line(x,y+196,"X5 RESULT",s->lab_reg5,p);
+            value_line(x+209,y+196,"PROGRAM WORDS",s->lab_program_count,p);
+            p8_gfx_text(x,y+222,s->lab_faults?"FAULT - CHECK PROGRAM":
+                !s->lab_program_count?"ADD INSTRUCTIONS IN CODE":
+                s->lab_halted?"HALTED  /  RESET TO REPLAY":
+                "STEP ONE CYCLE OR RUN THE PROGRAM",s->lab_faults?p->error:p->muted,0);
             button(x,y+244,82,24,"STEP",p,0);
             button(x+88,y+244,82,24,"RUN",p,0);
             button(x+176,y+244,82,24,"RESET",p,0);
             button(x+264,y+244,100,24,"MODE",p,0);
         }else if(s->lab_page==1U){
-            label(x,y+39,"SIMULATED 2-WAY LRU CACHE",p);
-            value_line(x,y+70,"HITS",s->lab_cache_hits,p);
-            value_line(x,y+92,"MISSES",s->lab_cache_misses,p);
-            value_line(x,y+114,"EVICTIONS",s->lab_cache_evictions,p);
+            label(x,y+39,"SIMULATED  /  64 B CACHE   16 B LINES   2-WAY LRU",p);
             u32 accesses=s->lab_cache_hits+s->lab_cache_misses;
-            value_line(x+190,y+70,"HIT %",accesses?
-                s->lab_cache_hits*100U/accesses:0U,p);
-            value_line(x+190,y+92,"MISS %",accesses?
-                s->lab_cache_misses*100U/accesses:0U,p);
-            value_line(x+190,y+114,"AMAT X10",accesses?
-                10U+s->lab_cache_misses*100U/accesses:10U,p);
-            for(u32 i=0;i<4U;++i)
-                p8_gfx_text(x,y+143+(int)i*19,s->lab_cache_lines[i],p->text,0);
+            int col=inner/4;
+            metric(x,y+58,col-5,"HITS",s->lab_cache_hits,p);
+            metric(x+col,y+58,col-5,"MISSES",s->lab_cache_misses,p);
+            metric(x+2*col,y+58,col-5,"EVICTIONS",s->lab_cache_evictions,p);
+            metric(x+3*col,y+58,col-5,"ACCESSES",accesses,p);
+            u32 rate=accesses?s->lab_cache_hits*1000U/accesses:0;
+            char percent[16];number(rate/10,percent);
+            u32 n=0;while(percent[n])++n;
+            percent[n++]='.';percent[n++]='0'+rate%10;percent[n++]='%';percent[n]=0;
+            p8_gfx_text(x,y+110,"HIT RATE",p->muted,0);
+            p8_gfx_text(x+62,y+110,accesses?percent:"-",p->accent,0);
+            progress(x+120,y+110,inner-125,rate/10,p);
+            for(u32 i=0;i<4U;++i){
+                int top=y+132+(int)i*21;
+                p8_gfx_fill(x,top,inner-5,19,i%2?p->surface:p->secondary);
+                p8_gfx_text(x+8,top+6,s->lab_cache_lines[i],p->text,0);
+            }
             button(x,y+232,104,25,"SEQUENTIAL",p,0);
             button(x+110,y+232,104,25,"REPEATED",p,0);
             button(x+220,y+232,82,25,"RESET",p,0);
-            p8_gfx_text(x,y+275,"SOFTWARE CACHE; D=DIRTY C=CLEAN",p->warn,0);
+            p8_gfx_text(x,y+275,"S = SET   W = WAY   C = CLEAN   D = DIRTY",p->muted,0);
+            if(accesses){
+                char amat[16];u32 scaled=100U+s->lab_cache_misses*1000U/accesses;
+                number(scaled/100U,amat);
+                u32 pos=scaled>=1000U?2U:1U;
+                amat[pos++]='.';amat[pos++]='0'+scaled/10U%10U;
+                amat[pos++]='0'+scaled%10U;amat[pos]=0;
+                p8_gfx_text(x+316,y+241,"AMAT",p->muted,0);
+                p8_gfx_text(x+350,y+241,amat,p->text,0);
+            }
         }else if(s->lab_page==2U){
             label(x,y+39,"RV32 INSTRUCTION DECODER",p);
             field(x,y+66,170,s->lab_input,p);
             p8_gfx_text(x+186,y+75,"HEX + ENTER",p->muted,0);
             char word[11];hex_word(s->lab_word,word);
-            p8_gfx_text(x,y+110,word,p->accent,0);
-            p8_gfx_text(x,y+137,s->lab_decode_valid?s->lab_instruction:
+            p8_gfx_fill(x,y+102,inner,66,p->secondary);
+            p8_gfx_text(x+10,y+112,word,p->accent,0);
+            p8_gfx_text(x+116,y+112,s->lab_decode_valid?s->lab_instruction:
                          "UNSUPPORTED INSTRUCTION",p->text,0);
-            p8_gfx_text(x,y+178,"TERMINAL: archlab encode/decode",p->muted,0);
-            value_line(x,y+196,"PROGRAM WORDS",s->lab_program_count,p);
+            char bits[40];binary_word(s->lab_word,bits);
+            p8_gfx_text(x+10,y+130,bits,p->text,0);
+            P9Instruction d;
+            if(p9_decode(s->lab_word,&d)){
+                char format[]="R-TYPE";
+                format[0]="?RISBUJ"[d.format];
+                p8_gfx_text(x+10,y+148,format,p->accent,0);
+                p8_gfx_text(x+80,y+148,d.meaning,p->muted,0);
+            }
+            value_line(x,y+184,"PROGRAM WORDS",s->lab_program_count,p);
+            p8_gfx_text(x,y+250,"ADD WORD THEN SWITCH TO PIPE TO RUN",p->muted,0);
             button(x,y+208,100,24,"ADD WORD",p,0);
             button(x+110,y+208,90,24,"CLEAR",p,0);
             button(x+210,y+208,100,24,"DEFAULT",p,0);
         }else if(s->lab_page==3U){
             label(x,y+39,"LIVE GUEST SNAPSHOT - QEMU",p);
-            value_line(x,y+70,"TIMER TICKS",s->ticks,p);
-            value_line(x,y+92,"SWITCHES",s->switches,p);
-            value_line(x,y+114,"INTERRUPTS",s->interrupts,p);
+            metric(x,y+65,inner/3-5,"TIMER TICKS",s->ticks,p);
+            metric(x+inner/3,y+65,inner/3-5,"SWITCHES",s->switches,p);
+            metric(x+2*inner/3,y+65,inner/3-5,"EXTERNAL IRQS",s->interrupts,p);
             char cycle[11],retired[11];
             hex_word(s->lab_mcycle,cycle);hex_word(s->lab_minstret,retired);
             p8_gfx_text(x,y+153,"MCYCLE LOW",p->muted,0);
@@ -422,7 +521,7 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
                 p8_gfx_text(x,y+251,"NO RECENT TASK SWITCH",p->muted,0);
             if(s->lab_trace_count)
                 p8_gfx_text(x,y+277,s->lab_trace_lines[s->lab_trace_count-1U],p->muted,0);
-            button(x+330,y+267,68,22,"MORE",p,0);
+            button(x+330,y+267,68,22,"MORE >",p,1);
         }else if(s->lab_page==4U){
             u32 reg=s->lab_register_index&31U;
             char index[16],live[11],model[11],bits[40];
@@ -438,7 +537,8 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
             button(x+180,y+109,100,23,"SET MODEL",p,0);
             p8_gfx_text(x,y+144,"MODEL VALUE",p->muted,0);
             p8_gfx_text(x+100,y+144,model,p->accent,0);
-            p8_gfx_text(x,y+170,bits,p->text,0);
+            p8_gfx_fill(x,y+161,inner,26,p->secondary);
+            p8_gfx_text(x+8,y+170,bits,p->text,0);
             p8_gfx_text(x,y+195,"LIVE REGISTERS ARE READ ONLY",p->warn,0);
             button(x,y+220,90,24,"PREVIOUS",p,0);
             button(x+100,y+220,90,24,"NEXT",p,0);
@@ -458,6 +558,7 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
             button(x+268,y+109,78,23,"STACK",p,0);
             p8_gfx_text(x,y+146,address,p->accent,0);
             if(s->lab_memory_valid){
+                p8_gfx_fill(x-2,y+159,inner,45,p->secondary);
                 static const char digits[]="0123456789ABCDEF";
                 for(u32 i=0;i<16U;++i){
                     char byte[3]={digits[s->lab_memory_bytes[i]>>4],
@@ -515,13 +616,11 @@ static void app_view(const P8DesktopState *s,const P8Window *w,const Palette *p)
                 p8_gfx_text(x,y+228,"SERIAL: archlab bench / calc",p->muted,0);
             }else{
                 label(x,y+39,"SIMULATED MULTICYCLE DATAPATH",p);
-                static const char *const phases[6]={"IF","ID","EX","MEM","WB","DONE"};
-                p8_gfx_text(x,y+70,phases[s->lab_datapath_phase<6U?
-                    s->lab_datapath_phase:5U],p->accent,0);
-                value_line(x,y+96,"PHASE",s->lab_datapath_phase,p);
-                value_line(x,y+118,"ALU RESULT",s->lab_datapath_value,p);
-                value_line(x,y+140,"PC",s->lab_datapath_pc,p);
-                value_line(x,y+162,"FAULT",s->lab_datapath_fault,p);
+                stage_strip(x,y+61,inner,s,p,1);
+                value_line(x,y+127,"PHASE",s->lab_datapath_phase,p);
+                value_line(x,y+150,"ALU RESULT",s->lab_datapath_value,p);
+                value_line(x+205,y+127,"PC",s->lab_datapath_pc,p);
+                value_line(x+205,y+150,"FAULT",s->lab_datapath_fault,p);
                 button(x,y+194,95,24,"STEP",p,0);
                 button(x+105,y+194,95,24,"RESET",p,0);
                 p8_gfx_text(x,y+226,"IF ID EX MEM WB; ONE INSTRUCTION",p->muted,0);
@@ -550,9 +649,23 @@ static void window(const P8DesktopState *s,const P8Window *w,const Palette *p,u3
     p8_gfx_fill(x,y,ww,28,p->secondary);
     p8_gfx_fill(x,y,4,28,focused ? p->accent : p->info);
     p8_gfx_text(x+13,y+10,names[w->app<=8U?w->app:0U],p->text,(u32)(ww-105));
-    button(x+ww-69,y+5,18,18,w->maximized?"o":"M",p,0);
-    button(x+ww-47,y+5,18,18,"_",p,0);
-    button(x+ww-25,y+5,18,18,"X",p,0);
+    /* 18 px title controls have no room for padded wrapping button text. */
+    for(int i=0;i<3;++i){
+        int left=x+ww-69+22*i,top=y+5;
+        p8_gfx_fill(left,top,18,18,p->elevated);
+        p8_gfx_outline(left,top,18,18,p->border);
+        if(i==0){
+            if(w->maximized){
+                p8_gfx_outline(left+6,top+4,8,8,p->text);
+                p8_gfx_fill(left+4,top+6,8,8,p->elevated);
+                p8_gfx_outline(left+4,top+6,8,8,p->text);
+            }else p8_gfx_outline(left+4,top+4,10,10,p->text);
+        }else if(i==1)p8_gfx_fill(left+4,top+11,10,2,p->text);
+        else{
+            p8_gfx_line(left+5,top+5,left+12,top+12,p->text);
+            p8_gfx_line(left+5,top+12,left+12,top+5,p->text);
+        }
+    }
     p8_gfx_clip(x+1,y+29,ww-2,hh-30);
     app_view(s,&bounded,p);
     p8_gfx_clip(0,0,0,0);

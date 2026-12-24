@@ -353,6 +353,8 @@ static void schedule(u32 *frame, u32 timer_event)
             }
     }
     copy_frame(old->frame, frame);
+    u32 saved_cycle;
+    __asm__ volatile("csrr %0, mcycle":"=r"(saved_cycle)::"memory");
     for (u32 i = 0; i < TASK_COUNT; ++i) {
         if (tasks[i].state == SLEEPING &&
             (int)(scheduler_ticks - tasks[i].wake_tick) >= 0) {
@@ -425,7 +427,7 @@ static void schedule(u32 *frame, u32 timer_event)
         ++tasks[next].switches;
         current_task = next;
         copy_frame(frame, tasks[next].frame);
-        phase9_note_switch(old->id, next, frame[32]);
+        phase9_note_switch(old->id, next, frame[32], saved_cycle);
     }
     /* We are on the ISR stack. The old U stack is no longer in use. */
     if (old->state == TERMINATED && !old->stack_released) {
@@ -787,6 +789,9 @@ u32 scheduler_shell_cmd(const char *argument)
     if (argument && !same_word(argument, "stats")) return 4U;
     SchedulerSystemInfo system;
     if (scheduler_get_system_info(&system)) return 3U;
+    static const char *const policies[]={"round robin","FCFS","priority","preemptive priority"};
+    prints("Policy  ");println(system.policy<4?policies[system.policy]:"unknown");
+    println("Task times in ticks  /  turn = turnaround, resp = first response");
     prints("ticks="); printnum(system.total_ticks);
     prints(" busy="); printnum(system.busy_ticks);
     prints(" idle="); printnum(system.idle_ticks);
@@ -797,7 +802,8 @@ u32 scheduler_shell_cmd(const char *argument)
         SchedulerTaskInfo task;
         if (scheduler_get_task_info(id, &task)) continue;
         printnum(task.id); printc(' '); prints(task.name);
-        prints(" state="); printnum(task.state);
+        static const char *const states[]={"unused","ready","running","sleeping","terminated","blocked","new"};
+        prints(" state="); prints(task.state<7?states[task.state]:"unknown");
         prints(" cpu="); printnum(task.cpu_ticks);
         prints(" wait="); printnum(task.wait_ticks);
         prints(" turn=");

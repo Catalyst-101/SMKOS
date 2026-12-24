@@ -17,7 +17,8 @@ static void worker(void)
     captured=1;
     for(u32 i=0;i<sizeof(expected)-1U;++i)
         if(output[i]!=expected[i])captured=0;
-    P8DesktopState state;
+    /* Match the desktop: the snapshot plus capture buffer exceed one page. */
+    static P8DesktopState state;
     render_absent=p6_call(P8_RENDER,(u32)&state,0,0,0);
     worker_done=1;
 }

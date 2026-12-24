@@ -182,7 +182,9 @@ static void gpu_setup(void)
     return;
 fail:
     ++gpu_errors;
-    wr(gpu_base, MMIO_STATUS, rd(gpu_base, MMIO_STATUS) | 128U);
+    /* A timed-out submit already reset the transport and cleared its base. */
+    if (gpu_base)
+        wr(gpu_base, MMIO_STATUS, rd(gpu_base, MMIO_STATUS) | 128U);
     gpu_base = gpu_live = 0;
 }
 static void input_setup(InputDevice *d, u32 base)

@@ -36,8 +36,12 @@ void phase9_note_external_ack(void)
 {if(external_pending)events[external_slot].ack_cycle=cycle_low();}
 void phase9_note_external_return(void)
 {if(external_pending){events[external_slot].return_cycle=cycle_low();external_pending=0U;}}
-void phase9_note_switch(u32 old_task,u32 new_task,u32 pc)
-{(void)append(P9_EVENT_SWITCH,old_task,new_task,pc);}
+void phase9_note_switch(u32 old_task,u32 new_task,u32 pc,u32 saved_cycle)
+{
+    P9TraceEvent *e=&events[append(P9_EVENT_SWITCH,old_task,new_task,pc)];
+    e->return_cycle=e->entry_cycle;
+    e->entry_cycle=saved_cycle;
+}
 void phase9_ecall(u32 *frame)
 {
     u32 service=frame[15],address=frame[10];frame[32]+=4U;frame[15]=0;
@@ -62,7 +66,7 @@ void phase9_note_timer_return(void){}
 void phase9_note_external(u32 source,u32 pc){(void)source;(void)pc;}
 void phase9_note_external_ack(void){}
 void phase9_note_external_return(void){}
-void phase9_note_switch(u32 old_task,u32 new_task,u32 pc)
-{(void)old_task;(void)new_task;(void)pc;}
+void phase9_note_switch(u32 old_task,u32 new_task,u32 pc,u32 saved_cycle)
+{(void)old_task;(void)new_task;(void)pc;(void)saved_cycle;}
 void phase9_ecall(u32 *frame){(void)frame;}
 #endif

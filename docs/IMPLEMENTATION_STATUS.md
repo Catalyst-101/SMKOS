@@ -1,5 +1,30 @@
 # SMKOS implementation status
 
+## Desktop reboot
+
+Startup clears the private NOLOAD region before device initialization. The GPU failure path skips MMIO when a timeout has reset the transport. Two menu reboots and a graphical Terminal reboot passed in `python3 -B tests/gui_apps_qmp.py`. Next check repeated resets during sustained device activity.
+
+## 2026-12-23 Desktop fixes
+
+`make run-gui` builds the archive by default. The [desktop guide](DESKTOP_GUIDE.md)
+shows the guest windows. The GUI queues commands for the foreground shell,
+recognizes executable files, refreshes the clock from the RTC and presents
+the existing architecture models in revised views. `make -s test-gui`,
+`make -s test TESTS=desktop`, both ELF inspections and the serial demo
+regression passed. A full one-minute expiry and reset passed. The next task is to
+exercise the remaining archive apps individually.
+
+## 2026-12-23 CS-339 presentation
+
+[Demo guide and change inventory](CS339_DEMO.md). The `make run-demo` target
+boots the serial RV32IMA guest and builds its application archive. The live
+scheduler reports saved and selected frames. The pipeline model now starts
+with IF occupied. The PTY rehearsal (`python3 tests/demo_session.py`) passed
+all 39 commands on a copy of the initialized disk and a fresh QEMU boot
+read the note. The original disk checksum matched. Host scrollback depends
+on terminal settings. The next check is a physical projector rehearsal at
+120 columns with the presentation machine's scroll shortcuts.
+
 ## 2026-12-23 CLI update
 
 The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)

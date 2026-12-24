@@ -138,6 +138,9 @@ fn exec_cmd
 .endif
 
 3:
+.if RV32I_PROFILE == 1
+    call shell_finish
+.endif
     la a0, prompt
     call prints
 

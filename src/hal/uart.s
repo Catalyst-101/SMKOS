@@ -25,7 +25,13 @@
 
 .section .text
 
+.section .bss
+.global uart_last_char
+uart_last_char: .byte 0
+.section .text
 fn uart_putc
+    la t1, uart_last_char
+    sb a1, (t1)
     stack_alloc
     lw t1, 8(a0)
     jalr t1

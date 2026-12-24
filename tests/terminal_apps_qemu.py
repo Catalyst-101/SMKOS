@@ -83,6 +83,14 @@ def exercise(elf, screen):
                         wait_screen(log, expected)
                         send(proc,"")
                         time.sleep(.15)
+                    # Exercise scroll past the 25-row grid and embedded LF.
+                    send(proc, "regs")
+                    wait_screen(log, "next_pc=0x")
+                    send(proc, "archlab compiler")
+                    wait_screen(log, "Clab_recursion")
+                    send(proc, "archlab alu 5 3")
+                    wait_screen(log, "sub=0x00000002")
+                    wait_screen(log, "rem=0x00000002")
                     for iteration in range(20):
                         app="snake" if iteration%2==0 else "tetris"
                         send(proc,app)

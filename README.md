@@ -1,5 +1,9 @@
 # riscv-os
 
+For the CS-339 presentation, run `make run-demo` in Ubuntu. This target
+builds the applications and starts a scrolling serial console. Follow the
+[demo guide](docs/CS339_DEMO.md) for the ordered commands and expected results.
+
 ## SMKOS quick start in Ubuntu or WSL
 
 From the repository root, run the following commands.
@@ -11,7 +15,9 @@ make run-cli DRIVE=apps/disc.tar
 ~~~
 
 Use `shutdown` to return to Ubuntu. Start the desktop with
-`make run-gui DRIVE=apps/disc.tar`. Both primary launchers create a dedicated
+`make run-gui`. This builds and attaches the application archive automatically.
+See the [desktop guide](docs/DESKTOP_GUIDE.md) for controls and screenshots.
+Both primary launchers create a dedicated
 1 MiB `smkos.img` if missing. The image survives `make clean`. To select a
 different image add `BLOCK_IMAGE=my-disk.img`. An empty `BLOCK_IMAGE=`
 disables it. The application archive is read-only.

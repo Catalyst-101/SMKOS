@@ -1,5 +1,44 @@
 # SMKOS quality audit
 
+## Desktop reboot
+
+Before the fix, warm reboot faulted in the GPU MMIO read at address 0x70. Afterward, three in-process resets restored input, the saved test file and archive execution. A separate two-reset check used a copy of the current image and verified the original byte-for-byte. `make test TESTS="desktop hardware virtio_graphics memory"`, `make test-shell`, `make test-terminal-apps` and both profile inspections passed.
+
+## 2026-12-23 Desktop fixes
+
+After the GUI suite, the stopwatch and countdown switched from scheduler
+ticks to RTC seconds. A separate QMP test confirmed full expiry at about
+60.2 host seconds and a successful reset. The application checks passed
+again with this timer source.
+
+The previous clock check observed a redraw on a button press. The new
+`tests/gui_apps_qmp.py` compares four independent clock text regions over
+time and verifies both paused values remain stable. It also checks pipeline
+and cache regions, the graphical shell, file selection and archive launch.
+The final `make -s test-gui` passed including the GUI stress suite. Primary
+and legacy `make -s inspect` passed. Test images are disposable. The
+[desktop guide](DESKTOP_GUIDE.md) records the terminal capture limits,
+the shared shell, unsupported applications and QEMU screenshots.
+
+## 2026-12-23 Presentation audit
+
+The [demo report](CS339_DEMO.md) includes baseline and corrected output.
+`python3 tests/demo_session.py` passed from the WSL checkout. The PTY
+changed from 120 to 80 and back to 120 columns. All command rows fit
+within 80 columns, prompts were line-separated, ANSI modes and input
+editing worked, and the note survived a fresh QEMU process on a private copy.
+The physical Windows Terminal window and its scroll key bindings were
+outside this test. `make -s inspect` and `make -s PROFILE=legacy inspect`
+passed in the isolated WSL build. `make -s test TESTS=architecture_lab`
+passed 114 checks. `make -s test-terminal-apps` passed long-output checks
+and 20 game exits and cancellations. The scheduler ring contains 16 records,
+so a sample can omit early switches. Full-run counters are separate.
+
+The final `make -s test-all` run exited 0 in the isolated WSL checkout.
+Coverage included shell, primary and legacy tests, block I/O, GUI and
+desktop stress, terminal apps, advanced 1/2/4-hart profiles, release boot
+and GDB stub. No original disk image was mounted in this suite.
+
 ## 2026-12-23 CLI update
 
 The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)

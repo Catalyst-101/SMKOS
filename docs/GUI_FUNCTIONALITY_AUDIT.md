@@ -1,5 +1,16 @@
 # GUI functionality audit
 
+## 2026-12-23 Desktop fixes
+
+The [desktop guide](DESKTOP_GUIDE.md) supersedes the older terminal, file,
+clock and lab notes below. The desktop forwards eligible commands to the
+serialized foreground loader. Input supports 127 characters, scrollback
+192 rows and capture 8,191 bytes per command. Files pages through up to
+32 items per source. It checks app flags and ELF magic before offering
+an action. The clock previously compared a stale tick count with itself.
+The loop now samples the scheduler independently. Title controls draw
+their own geometry inside the 18-pixel buttons. Lab models remain unchanged.
+
 Updated 2026-12-03. This audit compares the attached GUI redesign brief with
 the source and QEMU behavior. The underlying kernel, serial shell, and
 Architecture Lab were retained.

@@ -172,6 +172,19 @@ static const u8 *font(char c)
     if (c == ')') return glyph[49];
     if (c == '&') return glyph[50];
     if (c == '|') return glyph[51];
+    /* Punctuation used by the shell, C examples and assembly operands. */
+    static const char symbols[]=",;[]{}!?@#$^~\\\"'\x60";
+    static const u8 extra[][7]={
+        {0,0,0,0,0,4,8},{0,4,0,0,4,4,8},
+        {14,8,8,8,8,8,14},{14,2,2,2,2,2,14},
+        {3,4,4,8,4,4,3},{24,4,4,2,4,4,24},
+        {4,4,4,4,4,0,4},{14,17,1,2,4,0,4},
+        {14,17,23,21,23,16,14},{10,10,31,10,31,10,10},
+        {4,15,20,14,5,30,4},{4,10,17,0,0,0,0},
+        {0,0,9,22,0,0,0},{16,8,8,4,2,2,1},
+        {10,10,0,0,0,0,0},{4,4,0,0,0,0,0},{8,4,0,0,0,0,0}
+    };
+    for(u32 i=0;symbols[i];++i)if(symbols[i]==c)return extra[i];
     return glyph[38];
 }
 static void character(int x,int y,char ch,u32 color)

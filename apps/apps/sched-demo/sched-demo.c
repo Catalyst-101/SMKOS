@@ -1,4 +1,6 @@
 #include "io.h"
+#include "architecture_lab.h"
+#include "user_services.h"
 #include "scheduler.h"
 #include "time.h"
 
@@ -9,7 +11,7 @@ static volatile u32 counter;
 static volatile u32 cpu_checksum;
 static volatile u32 clock_samples;
 static volatile u32 clock_seconds;
-static volatile u32 sleeper_elapsed;
+static volatile u32 sleeper_elapsed, resume_tick;
 static volatile u32 produced_sum;
 static volatile u32 consumed_sum;
 static u32 queue[CAPACITY];
@@ -48,6 +50,7 @@ static void sleeping_task(void)
     scheduler_get_system_info(&before);
     scheduler_sleep_ticks(3);
     scheduler_get_system_info(&after);
+    resume_tick = after.total_ticks;
     sleeper_elapsed = after.total_ticks - before.total_ticks;
 }
 
@@ -101,6 +104,8 @@ int main(int argc, char *argv[])
         println("scheduler unavailable");
         return 1;
     }
+    SchedulerSystemInfo begin, end;
+    scheduler_get_system_info(&begin);
     for (u32 i = 0; i < CAPACITY; ++i)
         scheduler_event_signal(1);
     for (u32 i = 0; i < 6U; ++i) {
@@ -110,8 +115,6 @@ int main(int argc, char *argv[])
             return 2;
         }
     }
-    SchedulerSystemInfo begin, end;
-    scheduler_get_system_info(&begin);
     for (;;) {
         u32 done = 0;
         for (u32 i = 0; i < 6U; ++i) {
@@ -128,6 +131,27 @@ int main(int argc, char *argv[])
         scheduler_yield();
     }
     scheduler_get_system_info(&end);
+    P9Trace trace;
+    if(!p6_call(P9_TRACE,(u32)&trace,0,0,0)){
+        println("Recent live events  /  timestamps are QEMU mcycle low");
+        for(u32 i=0;i<trace.count;++i){
+            P9TraceEvent *e=&trace.event[i];
+            if(e->tick<begin.total_ticks||e->kind==P9_EVENT_EXTERNAL)continue;
+            prints("tick ");printnum(e->tick);
+            if(e->kind==P9_EVENT_TIMER){
+                prints("  timer IRQ on task ");printnum(e->task);
+                prints("  entry=");printnum(e->entry_cycle);
+                prints("  pre-mret=");printnum(e->return_cycle);
+            }else{
+                prints("  saved task ");printnum(e->source);printc('@');printnum(e->entry_cycle);
+                prints("  selected task ");printnum(e->task);printc('@');printnum(e->return_cycle);
+            }
+            printc('\n');
+        }
+    }
+    prints("User code observed sleeper task ");printnum(ids[3]);
+    label_number(" resumed at tick ",resume_tick);
+    label_number("Elapsed ticks=",end.total_ticks-begin.total_ticks);
     println("Six native tasks completed:");
     label_number("counter=", counter);
     label_number("cpu checksum=", cpu_checksum);
@@ -141,7 +165,7 @@ int main(int argc, char *argv[])
     for (u32 i = 0; i < 6U; ++i) {
         SchedulerTaskInfo info;
         scheduler_get_task_info((u32)ids[i], &info);
-        prints(info.name);
+        printnum(ids[i]);printc(' ');prints(info.name);
         prints(" cpu/wait/turnaround/response: ");
         printnum(info.cpu_ticks); printc('/');
         printnum(info.wait_ticks); printc('/');

@@ -435,10 +435,18 @@ static void print_hex(u32 value)
     }
 }
 
-static void print_range(const char *name, u32 start, u32 end)
+static void print_range(const char *name,u32 start,u32 end,const char *purpose)
 {
-    prints(name); printc(' '); print_hex(start);
-    prints(".. "); print_hex(end); printc('\n');
+    u32 n=0,size=end-start;
+    prints(name);while(name[n])++n;
+    while(n++<19U)printc(' ');
+    print_hex(start);prints("  ");print_hex(end);prints("  ");
+    const char *unit=" B   ";
+    if(size&&size%1048576U==0){size>>=20;unit=" MiB ";}
+    else if(size&&size%1024U==0){size>>=10;unit=" KiB ";}
+    n=1;for(u32 v=size;v>=10;v/=10)++n;
+    while(n++<7U)printc(' ');
+    printnum(size);prints(unit);println(purpose);
 }
 
 static u32 text_equal(const char *a, const char *b)
@@ -475,38 +483,40 @@ u32 memory_shell_cmd(const char *argument)
     if (text_equal(argument, "map")) {
         MemoryMap map;
         if (call1(102, (u32)&map)) return 4;
-        print_range("text", map.text_start, map.text_end);
-        print_range("rodata", map.rodata_start, map.rodata_end);
-        print_range("data", map.data_start, map.data_end);
-        print_range("bss", map.bss_start, map.bss_end);
-        print_range("kernel private", map.private_start, map.private_end);
-        print_range("kernel heap", map.heap_start, map.heap_end);
-        print_range("ISR stack", map.isr_stack_start, map.isr_stack_end);
-        print_range("app", map.app_start, map.app_end);
-        print_range("graphics reserved", map.graphics_start, map.graphics_end);
-        print_range("page pool", map.page_start, map.page_end);
-        print_range("RAM", map.ram_start, map.ram_end);
-        print_range("stack top", map.stack_top, map.stack_top);
+        println("Region             Start       End (excl)     Size    Purpose");
+        print_range("text", map.text_start, map.text_end,"Instructions");
+        print_range("rodata", map.rodata_start, map.rodata_end,"Constants");
+        print_range("data", map.data_start, map.data_end,"Initialized globals");
+        print_range("bss", map.bss_start, map.bss_end,"Zeroed globals");
+        print_range("kernel private", map.private_start, map.private_end,"Protected kernel");
+        print_range("kernel heap", map.heap_start, map.heap_end,"Dynamic allocation");
+        print_range("ISR stack", map.isr_stack_start, map.isr_stack_end,"Trap frames");
+        print_range("app", map.app_start, map.app_end,"User program");
+        print_range("graphics reserved", map.graphics_start, map.graphics_end,"Display pages");
+        print_range("page pool", map.page_start, map.page_end,"Task pages");
+        print_range("RAM", map.ram_start, map.ram_end,"Physical memory");
+        prints("Stack top  ");print_hex(map.stack_top);println("  (grows down)");
+        println("Subregions overlap. RAM includes the heap and page pool.");
         println("MMIO: UART 0x10000000; RTC 0x00101000; CLINT 0x02000000");
         return 0;
     }
     if (text_equal(argument, "stats")) {
         MemoryStats stats;
         if (call1(101, (u32)&stats)) return 4;
-        prints("heap bytes/used/free/largest: ");
+        prints("Heap capacity / used / free / largest (B)   ");
         printnum(stats.heap_bytes); printc('/'); printnum(stats.heap_used_bytes);
         printc('/'); printnum(stats.heap_free_bytes); printc('/');
         printnum(stats.heap_largest_free); printc('\n');
-        prints("blocks active/alloc/free: ");
+        prints("Active blocks / allocations / frees          ");
         printnum(stats.heap_active_blocks); printc('/');
         printnum(stats.heap_allocations); printc('/');
         printnum(stats.heap_frees); printc('\n');
-        prints("peak/fragmentation: "); printnum(stats.heap_peak_used);
+        prints("Peak use / fragmented free space (B)        "); printnum(stats.heap_peak_used);
         printc('/'); printnum(stats.fragmentation_bytes); printc('\n');
-        prints("invalid/double/corrupt: "); printnum(stats.invalid_frees);
+        prints("Invalid frees / double frees / corruption   "); printnum(stats.invalid_frees);
         printc('/'); printnum(stats.double_frees); printc('/');
         printnum(stats.corrupt_blocks); printc('\n');
-        prints("pages free/allocated/reserved/peak: ");
+        prints("Pages free / allocated / reserved / peak    ");
         printnum(stats.page_free); printc('/'); printnum(stats.page_allocated);
         printc('/'); printnum(stats.page_reserved); printc('/');
         printnum(stats.page_peak_allocated); printc('\n');
@@ -529,7 +539,8 @@ u32 memory_shell_cmd(const char *argument)
         if (scheduler_get_task_info(id, &task)) return 4;
         prints("task "); printnum(id); prints(" stack ");
         print_hex(task.stack_low); prints(".."); print_hex(task.stack_high);
-        prints(" bytes/used/allocated "); printnum(task.stack_bytes);
+        println("  (end exclusive)");
+        prints("Capacity / peak used / allocated (B)  "); printnum(task.stack_bytes);
         printc('/'); printnum(task.stack_used_bytes);
         printc('/'); printnum(task.stack_allocated_bytes); printc('\n');
         return 0;
@@ -546,7 +557,11 @@ u32 memory_shell_cmd(const char *argument)
         u32 word = 0x01020304U;
         prints(*(u8 *)&word == 4U ? "little endian, 32-bit words\n" :
                                       "big endian, 32-bit words\n");
-        prints("heap alignment 16 bytes; physical page 4096 bytes\n");
+        prints("0x01020304 in ascending address order   ");
+        for(u32 i=0;i<sizeof(word);++i){
+            printc('0');printnum(((u8 *)&word)[i]);printc(' ');
+        }
+        println("\nHeap alignment 16 B   Physical page 4 KiB");
         return 0;
     }
     if (argument[0] == 'd' && argument[1] == 'u' &&

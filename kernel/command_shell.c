@@ -8,15 +8,39 @@
 #include "io.h"
 #include "screen.h"
 #include "time.h"
+#include "architecture_lab.h"
+#include "platforms/virt_memory.h"
 
 #if defined(__riscv_atomic)
 extern char prompt[];
+extern char *screen_ptr;
 extern volatile u32 boot_cpu_state[9];
 extern u32 atomic_fetch_add(volatile u32 *, u32);
 extern u32 shell_run_named(const char *name, const char *args);
 static char history[8][128];
 static u32 history_count;
 static u32 ansi_theme;
+extern volatile u8 uart_last_char;
+
+static void color(const char *sequence)
+{
+    if(ansi_theme&&!screen_ptr)prints(sequence);
+}
+static void heading(const char *title)
+{
+    color("\033[1;36m");prints(title);color("\033[0m");printc('\n');
+}
+static void success(const char *line)
+{
+    color("\033[32m");prints(line);color("\033[0m");printc('\n');
+}
+void shell_finish(void)
+{
+    /* A loaded application has its own lib/io.s. Use the shared output
+       device state to detect an unterminated last line across app exits. */
+    if(screen_ptr ? get_cursor_pos().x!=0 : uart_last_char!='\n')printc('\n');
+}
+
 
 static const char *const command_names[] = {
     "cls", "prompt", "print", "platform", "screenmode", "sched", "mem", "hw",
@@ -47,7 +71,6 @@ static void copy(char *dest, const char *src, u32 cap)
     for (; i + 1U < cap && src && src[i]; ++i) dest[i] = src[i];
     dest[i] = 0;
 }
-extern char *screen_ptr;
 static char cwd[52];
 static char marker='>';
 static void update_prompt(void)
@@ -63,7 +86,7 @@ static void update_prompt(void)
 }
 
 /* Keep the edit area on one row even at the bottom of a narrow screen.
-   The framebuffer treats CR and BS as glyphs, so use its cursor API. */
+   Use the framebuffer cursor API directly for editing. */
 static void redraw(const char *line,u32 cursor,u32 *visible,u32 *start)
 {
     u32 width=screen_ptr?scr_get_size().x:80U;
@@ -110,6 +133,7 @@ u32 shell_read_line(char *line, u32 capacity)
     u32 visible=0,start=0,saved=0,overflow=0;
     line[0]=0;
     for (;;) {
+        desktop_shell_poll();
         i32 input=getc();
         if(input<0){scheduler_sleep_ticks(1);continue;}
         u8 key=(u8)input;
@@ -233,7 +257,7 @@ static const char *const usage[]={
     "decode 0x002081b3  -  Instruction fields",
     "disasm 0x80000000  -  Inspect four instruction words",
     "benchmark  -  100000 atomic increments",
-    "theme on  -  Serial ANSI on or off",
+    "theme on|off|status  -  Serial ANSI colors",
     "settings  -  Prompt and color",
     "run hello-c  -  Run TAR app with optional arguments",
     "archlab help  -  Native observations and simulated models",
@@ -266,12 +290,12 @@ static void help_for(const char *name)
 }
 void shell_error(u32 code,const char *name)
 {
-    prints("Error in ");prints(name);prints(": ");
+    color("\033[31m");prints("Error in ");color("\033[0m");prints(name);prints(": ");
     if(code==1)println("unknown command or application returned status 1.");
     else if(code==2)println("missing argument.");
     else if(code==3)println("required device or service unavailable.");
     else if(code==6)println("resource unavailable or missing.");
-    else println("request rejected. Check arguments and permissions.");
+    else println("invalid argument or rejected operation.");
     for(u32 i=0;i<sizeof(usage)/sizeof(*usage);++i)
         if(same(name,command_names[i])){help_for(name);return;}
 }
@@ -293,6 +317,30 @@ char *shell_prepare(char *line)
         for(u32 i=0;i<sizeof(no_args)/sizeof(*no_args);++i)
             if(same(line,no_args[i])){error_text("Unexpected argument.");help_for(line);return 0;}
     }
+    if(same(line,"mem")||same(line,"hw")){
+        for(u32 i=0;arg[i];++i)if(arg[i]==' '){
+            if(same(line,"mem")&&i==4&&arg[0]=='d'&&arg[1]=='u'&&arg[2]=='m'&&arg[3]=='p')continue;
+            error_text("Unexpected extra argument.");help_for(line);return 0;
+        }
+        heading(same(line,"mem")?"MEMORY":"HARDWARE");
+    }
+    if(same(line,"theme")||same(line,"decode")||same(line,"sched")||
+       same(line,"scheduler")||same(line,"sleep")||same(line,"kill")){
+        for(u32 i=0;arg[i];++i)if(arg[i]==' '){
+            error_text("Unexpected extra argument.");help_for(line);return 0;
+        }
+    }
+    if(same(line,"platform")){
+        heading("PLATFORM  /  QEMU");
+        println("CPU      RV32IMA, one hart");
+        prints("Machine  ");
+    }
+    if(same(line,"sched-demo")&&*arg&&!same(arg,"cancel")){
+        error_text("Usage: sched-demo [cancel]");return 0;
+    }
+    if(same(line,"sched-demo"))heading("NATIVE  /  Round-robin scheduling");
+    if(same(line,"archlab"))heading("ARCHITECTURE LAB");
+    if(same(line,"sched")||same(line,"scheduler"))heading("SCHEDULER");
     if(same(line,"prompt")){
         if(length(arg)!=1)help_for(line);
         else{marker=*arg;update_prompt();}
@@ -300,7 +348,7 @@ char *shell_prepare(char *line)
     }
     if(same(line,"screenmode")&&!screen_ptr){error_text("Use the text-screen CLI for screenmode.");return 0;}
     if((same(line,"cls")||same(line,"clear"))&&!screen_ptr){
-        prints("\033[2J\033[H");return 0;
+        prints("\033[2J\033[H");uart_last_char='\n';return 0;
     }
     if(same(line,"print")&&!*arg){help_for(line);return 0;}
     if(*arg){
@@ -310,22 +358,34 @@ char *shell_prepare(char *line)
     }
     return line;
 }
+static void field(const char *value,u32 width)
+{
+    prints(value);
+    for(u32 n=length(value);n<width;++n)printc(' ');
+}
+static void decimal(u32 value,u32 width)
+{
+    u32 digits=1;
+    for(u32 n=value;n>=10;n/=10)++digits;
+    while(digits++<width)printc(' ');
+    printnum(value);
+}
 static void task_list(void)
 {
     static const char *const states[]={"unused","ready","running","sleeping","terminated","blocked","new"};
-    println("TASKS  ID / name / state / CPU ticks / priority");
+    heading("TASKS");
+    println("ID  Name             State         CPU ticks   Priority");
     for (u32 id = 0; id < 8U; ++id) {
         SchedulerTaskInfo t;
         if (scheduler_get_task_info(id, &t)) continue;
-        printnum(id); printc(' '); prints(t.name);
-        prints(" state="); prints(t.state<7?states[t.state]:"unknown");
-        prints(" ticks="); printnum(t.cpu_ticks);
-        prints(" priority="); printnum(t.priority); printc('\n');
+        printnum(id);prints("   ");field(t.name,17);
+        field(t.state<7?states[t.state]:"unknown",12);
+        decimal(t.cpu_ticks,10);decimal(t.priority,11);printc('\n');
     }
 }
 static u32 error_text(const char *message)
 {
-    prints("Error: ");println(message);return 0;
+    color("\033[31m");prints("Error: ");prints(message);color("\033[0m");printc('\n');return 0;
 }
 static u32 storage(u32 report)
 {
@@ -346,7 +406,7 @@ static u32 storage(u32 report)
     else if(fs.status==2)println("Disk I/O failed. Check device capacity.");
     else if(fs.status==3)println("Unknown or corrupt filesystem. Check the disk image.");
     else if(fs.status==4)println("SFS1 mounted read-only. Copy out files before reformatting.");
-    else if(report)println("SFS2 mounted, writable. TAR archive is read-only.");
+    else if(report)success("SFS2 mounted, writable. TAR archive is read-only.");
     return fs.status==0;
 }
 void shell_ready(void)
@@ -471,7 +531,7 @@ static u32 copy_file(const char *source,const char *dest,u32 move)
 static u32 files(u32 id,const char *arg)
 {
     if(id==26||id==33||id==64){
-        storage(1);
+        heading("STORAGE  /  SFS");storage(1);
         P6FsInfo fs;
         if(id==33&&!p6_call(P6_FS_INFO,(u32)&fs,0,0,0)){
             prints("disk mounted=");printnum(fs.mounted);prints(" files=");
@@ -482,7 +542,7 @@ static u32 files(u32 id,const char *arg)
     if(id==34){printc('/');println(cwd);return 0;}
     if(id==44){
         if(!arg||length(arg)!=3||(arg[0]|32)!='y'||(arg[1]|32)!='e'||(arg[2]|32)!='s'){
-            println("Formatting erases the writable disk. Type format yes to confirm.");return 0;
+            color("\033[33m");prints("Formatting erases the writable disk. Type format yes to confirm.");color("\033[0m");printc('\n');return 0;
         }
         if(p6_call(P6_FORMAT,0,0,0,0)){storage(1);return error_text("Format failed. Check writable disk.");}
         cwd[0]=0;update_prompt();println("SFS2 formatted and mounted.");return 0;
@@ -528,7 +588,8 @@ static u32 files(u32 id,const char *arg)
     if(id==62){
         if(parents)return 0;
         if(exists)return error_text("Entry already exists.");
-        return make_dir(path)?error_text("Cannot create directory. Check disk space."):0;
+        if(make_dir(path))return error_text("Cannot create directory. Check disk space.");
+        success("Directory created.");return 0;
     }
     if(id==63){
         u32 j=0;while(path[j]&&path[j]==cwd[j])++j;
@@ -573,7 +634,7 @@ static u32 files(u32 id,const char *arg)
         }
     }
     if(err)return error_text("File operation failed. Check space, permissions and file size.");
-    if(id!=29){prints("OK /");println(path);}
+    if(id!=29){color("\033[32m");prints("OK /");prints(path);color("\033[0m");printc('\n');}
     return 0;
 }
 static u32 parse_hex(const char *text, u32 *result)
@@ -600,16 +661,32 @@ static void print_hex(u32 word)
         printc((char)(digit < 10 ? '0' + digit : 'a' + digit - 10));
     }
 }
+static void bits(u32 value,u32 width)
+{
+    while(width)printc((value>>(--width))&1U?'1':'0');
+}
 static void decode_word(u32 word)
 {
-    prints("word="); print_hex(word);
-    prints(" opcode="); print_hex(word & 127U);
-    prints(" rd="); printnum((word >> 7) & 31U);
-    prints(" rs1="); printnum((word >> 15) & 31U);
-    prints(" rs2="); printnum((word >> 20) & 31U);
-    prints(" funct3="); printnum((word >> 12) & 7U);
-    prints(" funct7="); printnum(word >> 25);
-    printc('\n');
+    P9Instruction d;
+    print_hex(word);
+    if(!p9_decode(word,&d)){println("  unsupported encoding");return;}
+    prints("  ");prints(d.name);prints("  ");printc("?RISBUJ"[d.format]);
+    prints("-type   opcode=");bits(d.opcode,7);printc('\n');
+    if(d.format==P9_R){
+        println("funct7   rs2    rs1    funct3  rd     opcode");
+        bits(d.funct7,7);prints("  ");bits(d.rs2,5);prints("  ");bits(d.rs1,5);
+        prints("  ");bits(d.funct3,3);prints("     ");bits(d.rd,5);
+        prints("  ");bits(d.opcode,7);printc('\n');
+    }
+    if(d.format!=P9_B&&d.format!=P9_S){prints("rd=x");printnum(d.rd);}
+    if(d.format!=P9_U&&d.format!=P9_J){prints("  rs1=x");printnum(d.rs1);}
+    if(d.format==P9_R||d.format==P9_B||d.format==P9_S){prints("  rs2=x");printnum(d.rs2);}
+    if(d.format!=P9_R){prints("  immediate=");print_hex((u32)d.immediate);}
+    prints("  ");println(d.meaning);
+}
+static void csr_row(const char *name,u32 value,const char *purpose)
+{
+    field(name,13);print_hex(value);prints("   ");println(purpose);
 }
 static u32 run_named(const char *arg)
 {
@@ -628,9 +705,10 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
     if(id==9){help_for(arg);return 0;}
     if (id == 10U) { clear_screen(); return 0; }
     if (id == 11U) {
-        if (ansi_theme&&!screen_ptr) prints("\033[1;32m");
-        println("SMKOS native RV32IMA educational OS, based on ddrcode/riscv-os.");
-        if (ansi_theme&&!screen_ptr) prints("\033[0m");
+        heading("SMKOS native RV32IMA educational OS");
+        println("Architecture  RV32IMA + Zicsr + Zifencei");
+        println("Platform      QEMU virt / one hart / Machine and User mode");
+        println("Base project  ddrcode/riscv-os");
         return 0;
     }
     if (id == 12U) { println("SMKOS RV32IMA / SFS2"); return 0; }
@@ -658,39 +736,70 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         println(" ms).");
         return 0;
     }
-    if (id == 24U || id == 25U ||
-        id == 38U || id == 39U || id == 40U) return phase5_shell_cmd("stats");
+    if (id==24||id==25||id==38||id==39||id==40) {
+        HardwareStats h;
+        u32 err=p6_call(106,0,(u32)&h,0,0);
+        if(err)return err;
+        if(id==24||id==25){
+            heading("EXTERNAL INTERRUPTS  /  PLIC 0x0c000000");
+            prints("Total IRQs=");printnum(h.external_irqs);
+            prints("  UART=");printnum(h.uart_irqs);
+            prints("  Block=");printnum(h.block_irqs);printc('\n');
+        }
+        if(id==40||id==25||id==24){
+            heading("TIMER  /  CLINT 0x02000000");
+            prints("Ticks=");printnum(h.ticks);prints("  Interval=");printnum(h.tick_ms);
+            prints(" ms  Tick uptime=");printnum(h.uptime_ms);println(" ms");
+            prints("RTC 0x00101000  Unix seconds=");printnum(h.rtc_seconds);printc('\n');
+        }
+        if(id==38||id==25){
+            heading("UART  /  NS16550A 0x10000000  Serial console");
+            prints("Receive IRQs=");printnum(h.uart_irqs);
+            prints("  Dropped bytes=");printnum(h.uart_dropped);printc('\n');
+        }
+        if(id==39||id==25){
+            heading("VIRTIO  /  Block storage  MMIO slots 0x10001000..0x10008000");
+            if(!h.block_present){println("Block driver inactive");return 0;}
+            prints("Online  Sectors=");printnum(h.block_sectors_low);
+            prints("  Reads=");printnum(h.block_reads);prints("  Writes=");printnum(h.block_writes);
+            prints("  Errors=");printnum(h.block_errors);printc('\n');
+        }
+        return 0;
+    }
     if (id == 17U || id == 18U || id == 41U) { task_list(); return 0; }
     if (id == 19U) {
         u32 misa = boot_cpu_state[0];
-        println("CPU INFORMATION"); prints("CPU: RISC-V 32-bit, hart "); printnum(boot_cpu_state[2]);
-        prints("; extensions detected:");
+        heading("CPU INFORMATION"); prints("CPU: RISC-V 32-bit, hart "); printnum(boot_cpu_state[2]);
+        prints("\nMISA flags (selected):");
         if (misa & (1U << 0)) prints(" A");
         if (misa & (1U << 8)) prints(" I");
         if (misa & (1U << 12)) prints(" M");
         if (misa & (1U << 18)) prints(" S");
         if (misa & (1U << 20)) prints(" U");
-        println(". Use csr for raw register values.");
+        println("   (S/U indicate supported modes)");
         println("I integer   M multiply/divide   A atomic");
         return 0;
     }
-    if (id == 20U) return memory_shell_cmd("map");
+    if (id == 20U) {heading("PHYSICAL MEMORY MAP");return memory_shell_cmd("map");}
     if (id == 21U) {
         MemoryStats stats;
         u32 error = p6_call(101, (u32)&stats, 0, 0, 0);
         if (error) return error;
-        println("MEMORY INFORMATION"); prints("Kernel heap: "); printnum(stats.heap_used_bytes);
+        heading("MEMORY INFORMATION");
+        prints("Physical RAM: ");printnum(VIRT_RAM_BYTES>>20);println(" MiB");
+        prints("Page pool: ");printnum((stats.page_free+stats.page_allocated+stats.page_reserved)*4U);
+        println(" KiB (includes reserved graphics pages)"); prints("Kernel heap: "); printnum(stats.heap_used_bytes);
         prints(" of "); printnum(stats.heap_bytes);
         prints(" bytes used; "); printnum(stats.heap_free_bytes);
         println(" bytes free after metadata.");
         prints("Physical pages (4 KiB each): "); printnum(stats.page_free);
         prints(" free, "); printnum(stats.page_allocated);
         prints(" in use, "); printnum(stats.page_reserved);
-        println(" reserved. Use mem stats for details.");
+        println(" reserved.");
         return 0;
     }
-    if (id == 22U) return memory_shell_cmd("stats");
-    if (id == 23U) return memory_shell_cmd("stack");
+    if (id == 22U) {heading("KERNEL HEAP  /  Bytes and allocation counts");return memory_shell_cmd("stats");}
+    if (id == 23U) {heading("CURRENT TASK STACK");return memory_shell_cmd("stack");}
     if (id == 27U) {
         P6SyscallStats stats;
         u32 error = p6_call(P6_SYSCALL_STATS, (u32)&stats, 0, 0, 0);
@@ -743,25 +852,25 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
         u32 error = p6_call(P6_DIAG, (u32)&info, 0, 0, 0);
         if (error) return error;
         if (id == 50U) {
-            println("Saved User Mode ECALL trap frame:");
+            heading("Saved User Mode ECALL trap frame:");
+            println("Reg   ABI    Hex          Unsigned decimal");
             static const char *const abi[]={"zero","ra","sp","gp","tp","t0","t1","t2","s0","s1","a0","a1","a2","a3","a4","a5","a6","a7","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","t3","t4","t5","t6"};
             for (u32 i = 0; i < 32U; ++i) {
-                printc('x'); printnum(i); printc('='); print_hex(info.user_regs[i]);
-                printc(' ');prints(abi[i]);printc(' ');printnum(info.user_regs[i]);printc('\n');
+                printc('x');printnum(i);prints(i<10?"    ":"   ");field(abi[i],7);
+                print_hex(info.user_regs[i]);decimal(info.user_regs[i],19);printc('\n');
             }
             prints("next_pc="); print_hex(info.user_next_pc); printc('\n');
         } else if (id == 51U) {
-            println("Machine CSR snapshot during authorized User ECALL:");
-            println("misa ISA | mtvec trap vector | mie enabled | mip pending");
-            prints("misa="); print_hex(info.misa);
-            prints(" mtvec="); print_hex(info.mtvec);
-            prints(" mie="); print_hex(info.mie);
-            prints(" mip="); print_hex(info.mip);
-            prints(" saved_mstatus="); print_hex(info.saved_mstatus); printc('\n');
-            prints("mcycle_hi/lo="); print_hex(info.mcycle_high);
-            printc('/'); print_hex(info.mcycle_low);
-            prints(" minstret_hi/lo="); print_hex(info.minstret_high);
-            printc('/'); print_hex(info.minstret_low); printc('\n');
+            heading("Machine CSR snapshot during authorized User ECALL:");
+            csr_row("misa",info.misa,"ISA and supported extensions");
+            csr_row("mtvec",info.mtvec,"Trap vector base and mode");
+            csr_row("mie",info.mie,"Enabled machine interrupts");
+            csr_row("mip",info.mip,"Pending machine interrupts");
+            csr_row("mstatus",info.saved_mstatus,"Saved privilege and interrupt state");
+            csr_row("mcycleh",info.mcycle_high,"Cycle counter, high 32 bits");
+            csr_row("mcycle",info.mcycle_low,"Cycle counter, low 32 bits");
+            csr_row("minstreth",info.minstret_high,"Retired instructions, high 32 bits");
+            csr_row("minstret",info.minstret_low,"Retired instructions, low 32 bits");
         } else {
             println("PMP CSR snapshot for current task:");
             prints("pmpcfg0="); print_hex(info.pmpcfg0);
@@ -780,8 +889,8 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
     }
     if (id == 54U || id == 55U) {
         u32 word;
-        if (!parse_hex(arg, &word)) return 4;
-        if (id == 54U) { decode_word(word); return 0; }
+        if (!parse_hex(arg, &word)) return error_text("Expected one hexadecimal word (up to 8 digits).");
+        if (id == 54U) { heading("INSTRUCTION DECODE");decode_word(word); return 0; }
         if (word & 3U) return 4;
         MemoryDump dump;
         u32 error = p6_call(103, word, (u32)&dump, 0, 0);
@@ -818,8 +927,9 @@ u32 phase6_shell_cmd(const char *arg, u32 id)
     if (id == 57U) {
         if (same(arg, "on")) ansi_theme = 1;
         else if (same(arg, "off")) ansi_theme = 0;
-        else return 4;
-        println(ansi_theme ? "ANSI color on for serial output" :
+        else if(!same(arg,"status"))return error_text("Usage: theme on|off|status (one argument).");
+        if(screen_ptr){println("Colors unavailable on the text grid. Use make run-demo.");return 0;}
+        success(ansi_theme ? "ANSI color on for serial output" :
                              "ANSI color off");
         return 0;
     }

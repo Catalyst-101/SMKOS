@@ -1,5 +1,29 @@
 # System acceptance checklist
 
+## Desktop reboot
+
+- [x] Two menu reboots and one GUI Terminal reboot in one QEMU process. Verified desktop pixels, keyboard, pointer, disk persistence and an archive program after each reset.
+
+## 2026-12-23 Desktop fixes
+
+- [x] `make -s test-gui` passed with native desktop, file, clock and lab coverage.
+- [x] `make -s test TESTS=desktop` passed all 13 guest checks.
+- [x] `python3 -B tests/gui_apps_qmp.py` passed from the WSL checkout.
+- [x] `python3 -B tests/demo_session.py` passed and the user disk checksum matched.
+- [x] Observed the one-minute countdown to zero and reset in QEMU.
+- [ ] Exercise every archive application individually. See [verified examples](DESKTOP_GUIDE.md).
+
+## 2026-12-23 CS-339 presentation checks
+
+- [x] `python3 tests/demo_session.py` verified the [demo sequence](CS339_DEMO.md),
+  resize events, prompt boundaries, themes, arithmetic and second-boot persistence.
+- [x] `make -s test-terminal-apps` exercised guest grid scrolling through
+  registers, compiler excerpts and the ALU, then game exits and Ctrl+C.
+- [x] `make -s inspect` and `make -s PROFILE=legacy inspect` passed.
+- [x] `make -s test-all` completed successfully on the final source.
+- [ ] Check the projector font and host scroll shortcuts in Windows Terminal.
+  The automated test uses a Linux PTY.
+
 ## 2026-12-23 CLI update
 
 The [CLI report](CLI_REPAIR_REPORT.md), [command inventory](CLI_COMMAND_REFERENCE.md)

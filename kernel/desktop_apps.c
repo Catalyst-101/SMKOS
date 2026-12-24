@@ -15,19 +15,28 @@ extern char __stack_top[];
 extern void exec_cmd(char *command);
 static P8DesktopState desk;
 static u32 next_z, dragging, resizing, drag_dx, drag_dy;
-static u32 modifiers, stopwatch_start, stopwatch_active;
-static u32 last_clock_tick;
-static char file_paths[P8_FILES][52];
+static u32 modifiers, stopwatch_active;
+static u32 last_clock_second;
+#define FILE_CAP 32U
+static char file_paths[FILE_CAP][52];
+static u32 sizes[FILE_CAP],flags[FILE_CAP];
 static char editor_name[52]="notes";
 static char editor_clipboard[512],editor_undo[512],editor_redo[512];
 static u32 editor_clipboard_length,editor_undo_length,editor_undo_cursor;
 static u32 editor_redo_length,editor_redo_cursor,editor_undo_valid,editor_redo_valid;
 static u32 editor_select_anchor,editor_new_pending;
 static u32 file_delete_pending;
-static char terminal_log[32][56];
-static u8 terminal_log_color[32];
+#define LOG_ROWS 192U
+static char terminal_log[LOG_ROWS][56];
+static u32 terminal_head;
+/* One request at a time. The shell owns the raw application loader.
+   Publish only complete commands and completed replies to the other task. */
+enum { IDLE, REQUEST, REPLY };
+static u32 shell_state;
+static char request[P8_COMMAND], reply[8192];
+static u8 terminal_log_color[LOG_ROWS];
 static u32 terminal_count,terminal_scroll;
-static char terminal_history[8][56];
+static char terminal_history[8][P8_COMMAND];
 static u32 terminal_history_count,terminal_history_cursor;
 static P9Pipeline lab_pipeline;
 static P9Cache lab_cache;
@@ -72,6 +81,7 @@ static void hex(u32 value,char *out,u32 cap)
 }
 static void lab_sync(void)
 {
+    desk.lab_halted=lab_pipeline.halted;
     desk.lab_cycle=lab_pipeline.cycle;desk.lab_retired=lab_pipeline.retired;
     desk.lab_stalls=lab_pipeline.stalls;desk.lab_forwards=lab_pipeline.forwards;
     desk.lab_flushes=lab_pipeline.flushes;desk.lab_reg5=lab_pipeline.registers[5];
@@ -170,11 +180,13 @@ static void lab_reload(void)
 static void status(const char *s) { copy_text(desk.status,sizeof(desk.status),s); }
 static void sync_terminal(void)
 {
+    desk.terminal_offset=terminal_scroll;
+    desk.terminal_total=terminal_count;
     u32 start=terminal_count>P8_LINES+terminal_scroll ?
         terminal_count-P8_LINES-terminal_scroll : 0;
     for(u32 i=0;i<P8_LINES;++i){
-        u32 source=start+i;
-        if(source<terminal_count){
+        u32 source=(terminal_head+start+i)%LOG_ROWS;
+        if(start+i<terminal_count){
             copy_text(desk.terminal_lines[i],56,terminal_log[source]);
             desk.terminal_colors[i]=terminal_log_color[source];
         }else{desk.terminal_lines[i][0]=0;desk.terminal_colors[i]=0;}
@@ -182,16 +194,15 @@ static void sync_terminal(void)
 }
 static void log_colored(const char *s,u32 accent)
 {
-    if(terminal_count==32U){
-        for(u32 i=1;i<32U;++i){
-            copy_text(terminal_log[i-1],56,terminal_log[i]);
-            terminal_log_color[i-1]=terminal_log_color[i];
-        }
+    if(terminal_count==LOG_ROWS){
+        terminal_head=(terminal_head+1)%LOG_ROWS;
         --terminal_count;
     }
-    copy_text(terminal_log[terminal_count],56,s);
-    terminal_log_color[terminal_count++]=(u8)(accent!=0);
-    terminal_scroll=0;sync_terminal();
+    u32 at=(terminal_head+terminal_count++)%LOG_ROWS;
+    copy_text(terminal_log[at],56,s);
+    terminal_log_color[at]=(u8)accent;
+    terminal_scroll=0;
+    sync_terminal();
 }
 static void log_line(const char *s) { log_colored(s,0); }
 static u32 starts(const char *s,const char *prefix)
@@ -199,51 +210,91 @@ static u32 starts(const char *s,const char *prefix)
     u32 i=0;while(prefix[i] && s[i]==prefix[i])++i;
     return !prefix[i] && (!s[i] || s[i]==' ');
 }
-static u32 safe_command(const char *s)
+static const char *gui_limit(const char *s)
 {
-    static const char *const allow[]={"help","date","uptime","ps","tasks",
-        "cpuinfo","meminfo","interrupts","devices","diskinfo","syscalls",
-        "ls","cat","echo","about","version","pwd","df","history",
-        "benchmark","hw stats","mem stats","mem map","sched stats",
-        "scheduler"};
-    for(u32 i=0;i<sizeof(allow)/sizeof(allow[0]);++i)
-        if(starts(s,allow[i]))return 1;
+    while(*s==' ')++s;
+    if(starts(s,"run")){
+        s+=3;while(*s==' ')++s;
+        if(starts(s,"run"))return "USE ONE RUN PREFIX";
+    }
+    if(starts(s,"spawn-a.elf")||starts(s,"spawn-b.elf"))return "USE SPAWN FOLLOWED BY THE ELF NAME";
+    if(starts(s,"fbdump"))return "RAW FRAMEBUFFER UTILITY - NO GUI OUTPUT";
+    if(starts(s,"snake")||starts(s,"tetris")||starts(s,"screenmode"))
+        return "TEXT SCREEN REQUIRED - USE MAKE RUN-CLI";
+    if(starts(s,"sched-demo"))return "SIX FREE WORKERS REQUIRED - USE MAKE RUN-DEMO";
+    if(starts(s,"format")||starts(s,"kill")||starts(s,"priority")||
+       starts(s,"shutdown")||starts(s,"prompt")||
+       starts(s,"theme"))return "SESSION CONTROL - USE THE SERIAL SHELL";
     return 0;
 }
-static void terminal_command(void)
+/* Called only while the foreground task is waiting for keyboard input.
+   Keep application execution off the desktop stack and serialize it with
+   serial commands. The desktop can continue processing input and frames. */
+void desktop_shell_poll(void)
 {
-    char command[56],output[512],line[56];
-    copy_text(command,sizeof(command),desk.terminal_input);
-    desk.terminal_input[0]=0;
-    if(!command[0])return;
-    if(starts(command,"cls")||starts(command,"clear")){
-        terminal_count=terminal_scroll=0;sync_terminal();
-        status("TERMINAL CLEARED");return;
+    if(__atomic_load_n(&shell_state,__ATOMIC_ACQUIRE)!=REQUEST)return;
+    char command[P8_COMMAND];
+    copy_text(command,sizeof(command),request);
+    const char *limit=gui_limit(command);
+    if(limit)copy_text(reply,sizeof(reply),limit);
+    else if(p6_call(P8_CAPTURE_BEGIN,0,0,0,0))
+        copy_text(reply,sizeof(reply),"CAPTURE UNAVAILABLE");
+    else {
+        exec_cmd(command);
+        char part[512];u32 used=0,n=0;
+        do {
+            if(p6_call(P8_CAPTURE_READ,(u32)part,0,0,&n)){
+                copy_text(reply,sizeof(reply),"COMMAND OUTPUT UNAVAILABLE");break;
+            }
+            for(u32 j=0;j<n&&used<sizeof(reply)-1;++j)reply[used++]=part[j];
+            reply[used]=0;
+        }while(n==511U);
     }
-    if(terminal_history_count==8U){
-        for(u32 i=1;i<8U;++i)
-            copy_text(terminal_history[i-1],56,terminal_history[i]);
-        --terminal_history_count;
-    }
-    copy_text(terminal_history[terminal_history_count++],56,command);
-    terminal_history_cursor=terminal_history_count;
-    log_colored(command,1);
-    if(!safe_command(command)) {log_line("USE SERIAL SHELL FOR THIS COMMAND");return;}
-    if(p6_call(P8_CAPTURE_BEGIN,0,0,0,0)) {log_line("CAPTURE UNAVAILABLE");return;}
-    exec_cmd(command); /* The same native shell dispatcher as serial input. */
-    if(p6_call(P8_CAPTURE_READ,(u32)output,0,0,0)) {
-        log_line("COMMAND OUTPUT UNAVAILABLE");return;
-    }
-    u32 n=length(output,sizeof(output));u32 used=0;
-    for(u32 i=0;i<n;++i) {
-        char c=output[i];
-        if(c=='\n' || used==55U) {
+    __atomic_store_n(&shell_state,REPLY,__ATOMIC_RELEASE);
+}
+static void terminal_reply(void)
+{
+    char line[56];u32 used=0;
+    for(u32 i=0;reply[i];++i){
+        char c=reply[i];
+        if(c=='\n'||used==55U){
             line[used]=0;if(used)log_line(line);used=0;
             if(c=='\n')continue;
         }
-        if(c>=32 && c<=126)line[used++]=c;
+        if(c>=32&&c<=126)line[used++]=c;
     }
     if(used){line[used]=0;log_line(line);}
+    if(length(reply,sizeof(reply))==sizeof(reply)-1)
+        log_line("OUTPUT LIMIT REACHED");
+    __atomic_store_n(&shell_state,IDLE,__ATOMIC_RELEASE);
+}
+static void terminal_command(void)
+{
+    if(__atomic_load_n(&shell_state,__ATOMIC_ACQUIRE)==REPLY)terminal_reply();
+    if(__atomic_load_n(&shell_state,__ATOMIC_ACQUIRE)!=IDLE){
+        status("SHELL BUSY - PRESS ENTER AGAIN");return;
+    }
+    char *command=desk.terminal_input;
+    if(!command[0])return;
+    desk.terminal_cursor=0;
+    if(starts(command,"cls")||starts(command,"clear")){
+        terminal_head=terminal_count=terminal_scroll=0;sync_terminal();
+        command[0]=0;status("TERMINAL CLEARED");return;
+    }
+    if(terminal_history_count==8U){
+        for(u32 i=1;i<8U;++i)copy_text(terminal_history[i-1],P8_COMMAND,terminal_history[i]);
+        --terminal_history_count;
+    }
+    copy_text(terminal_history[terminal_history_count++],P8_COMMAND,command);
+    terminal_history_cursor=terminal_history_count;
+    for(u32 i=0;i<length(command,P8_COMMAND);i+=55U)log_colored(command+i,1);
+    if(starts(command,"history")){
+        for(u32 i=0;i<terminal_history_count;++i)log_line(terminal_history[i]);
+    }else{
+        copy_text(request,sizeof(request),command);
+        __atomic_store_n(&shell_state,REQUEST,__ATOMIC_RELEASE);
+    }
+    command[0]=0;
 }
 static void refresh_stats(void)
 {
@@ -262,9 +313,9 @@ static void refresh_stats(void)
         desk.uptime_ms=sys.total_ticks*sys.tick_ms;
         desk.cpu_percent=sys.cpu_utilization_percent;desk.switches=sys.context_switches;
         desk.policy=sys.policy;
-        if(!desk.timer_total_ticks){
-            desk.timer_total_ticks=sys.tick_ms?60000U/sys.tick_ms:3750U;
-            desk.timer_ticks=desk.timer_total_ticks;
+        if(!desk.timer_total_seconds){
+            desk.timer_total_seconds=60U;
+            desk.timer_seconds=desk.timer_total_seconds;
         }
         if(desk.cpu_history_count==12U){
             for(u32 i=1;i<12U;++i)desk.cpu_history[i-1U]=desk.cpu_history[i];
@@ -350,63 +401,101 @@ static void refresh_stats(void)
             }
         }
     }
-    if(stopwatch_active)desk.stopwatch_ticks=desk.ticks-stopwatch_start;
-    u32 elapsed=desk.ticks-last_clock_tick;
-    last_clock_tick=desk.ticks;
-    if(desk.timer_running && desk.timer_ticks){
-        if(elapsed>=desk.timer_ticks){
-            desk.timer_ticks=0;desk.timer_running=0;status("TIMER FINISHED");
-        }else desk.timer_ticks-=elapsed;
+    desk.stopwatch_running=stopwatch_active;
+    /* Repainting can defer timer interrupts. Use RTC seconds for elapsed
+       time, and rebase without underflow if the wall clock moves back. */
+    u32 elapsed=desk.rtc_seconds>=last_clock_second ?
+        desk.rtc_seconds-last_clock_second : 0;
+    last_clock_second=desk.rtc_seconds;
+    if(stopwatch_active)desk.stopwatch_seconds+=elapsed;
+    if(desk.timer_running && desk.timer_seconds){
+        if(elapsed>=desk.timer_seconds){
+            desk.timer_seconds=0;desk.timer_running=0;status("TIMER FINISHED");
+        }else desk.timer_seconds-=elapsed;
     }
-}
-static void file_refresh(void)
-{
-    desk.file_count=0;
-    for(u32 i=0;i<P8_FILES;++i){desk.files[i][0]=0;desk.file_sizes[i]=0;}
-    for(u32 i=0;i<64U && desk.file_count<P8_FILES;++i){
-        P6FileInfo info;
-        if(p6_call(P6_LIST,i,(u32)&info,0,0))break;
-        if(info.flags!=P6_DIRECTORY && (desk.file_source==2U)==(info.source==2U)){
-            copy_text(file_paths[desk.file_count],52,info.name);
-            u32 len=length(info.name,52);
-            copy_text(desk.files[desk.file_count],20,info.name+(len>19?len-19:0));
-            desk.file_sizes[desk.file_count++]=info.size;
-        }
-    }
-    if(desk.file_selected>=desk.file_count)desk.file_selected=0;
 }
 static void file_preview(void)
 {
-    desk.file_preview[0]=0;
-    if(!desk.file_count)return;
-    u32 fd=0;
-    if(p6_call(P6_OPEN,(u32)file_paths[desk.file_selected],0,0,&fd))return;
-    char bytes[96];u32 n=0;
-    if(!p6_call(P6_READ,fd,(u32)bytes,95,&n)) {
-        if(n>95)n=95;
-        for(u32 i=0;i<n;++i)
-            desk.file_preview[i]=(bytes[i]>=32 && bytes[i]<=126)?bytes[i]:' ';
-        desk.file_preview[n]=0;
+    desk.file_start=(desk.file_selected/P8_FILES)*P8_FILES;
+    for(u32 i=0;i<P8_FILES;++i){
+        u32 index=i+desk.file_start;
+        desk.files[i][0]=0;desk.file_sizes[i]=0;
+        if(index>=desk.file_count)continue;
+        const char *path=file_paths[index];
+        u32 len=length(path,52);
+        copy_text(desk.files[i],20,path+(len>19?len-19:0));
+        desk.file_sizes[i]=sizes[index];
     }
+    desk.file_kind=FILE_UNAVAILABLE;
+    char *preview=desk.file_preview;
+    copy_text(preview,96,"NO FILES HERE");
+    if(!desk.file_count)return;
+    const char *name=file_paths[desk.file_selected];
+    u32 fd=0;
+    copy_text(preview,96,"FILE UNAVAILABLE");
+    if(p6_call(P6_OPEN,(u32)name,0,0,&fd))return;
+    char bytes[96];u32 n=0;
+    u32 error=p6_call(P6_READ,fd,(u32)bytes,95,&n);
     p6_call(P6_CLOSE,fd,0,0,0);
+    if(error||n>95)return;
+    if(desk.file_source!=2U&&(flags[desk.file_selected]&1U)){
+        if(n>=4&&bytes[0]==127&&bytes[1]=='E'&&bytes[2]=='L'&&bytes[3]=='F'){
+            desk.file_kind=FILE_ELF;
+            copy_text(preview,96,"RV32 ELF  /  SPAWN AS A BACKGROUND TASK");
+        }else{
+            desk.file_kind=FILE_PROGRAM;
+            const char *limit=gui_limit(name);
+            if(limit)desk.file_kind=FILE_UNAVAILABLE;
+            else if(starts(name,"arch-lab"))desk.file_kind=FILE_LAB;
+            copy_text(preview,96,limit?limit:starts(name,"arch-lab")?
+                "RV32 APPLICATION  /  OPEN GRAPHICAL ARCHITECTURE LAB":
+                "RV32 APPLICATION  /  RUN IN TERMINAL");
+        }
+        return;
+    }
+    for(u32 i=0;i<n;++i){
+        u8 c=bytes[i];
+        if((c<32&&c!='\n'&&c!='\r'&&c!='\t')||c>126){
+            desk.file_kind=FILE_BINARY;
+            copy_text(preview,96,"BINARY DATA  /  NO TEXT PREVIEW");return;
+        }
+        preview[i]=c<32?' ':c;
+    }
+    preview[n]=0;desk.file_kind=FILE_TEXT;
+    if(!n)copy_text(preview,96,"EMPTY TEXT FILE");
 }
-static void editor_load(const char *name)
+static void file_refresh(void)
 {
-    if(desk.editor_dirty){status("SAVE CHANGES BEFORE OPENING");return;}
+    desk.file_count=0;file_delete_pending=0;
+    for(u32 i=0;i<528U&&desk.file_count<FILE_CAP;++i){
+        P6FileInfo info;
+        if(p6_call(P6_LIST,i,(u32)&info,0,0))break;
+        if(info.flags==P6_DIRECTORY||(desk.file_source==2U)!=(info.source==2U))continue;
+        if(info.source==1U&&starts(info.name,".system"))continue;
+        u32 at=desk.file_count++;
+        copy_text(file_paths[at],52,info.name);
+        sizes[at]=info.size;flags[at]=info.flags;
+    }
+    if(desk.file_selected>=desk.file_count)desk.file_selected=0;
+    file_preview();
+}
+static u32 editor_load(const char *name)
+{
+    if(desk.editor_dirty){status("SAVE CHANGES BEFORE OPENING");return 0;}
     P6FileInfo info;
     if(p6_call(P6_STAT,(u32)name,(u32)&info,0,0)){
-        status("FILE NOT FOUND");return;
+        status("FILE NOT FOUND");return 0;
     }
-    if(info.size>511U){status("EDITOR LIMIT: 511 BYTES");return;}
+    if(info.size>511U){status("EDITOR LIMIT: 511 BYTES");return 0;}
     u32 fd=0;
-    if(p6_call(P6_OPEN,(u32)name,0,0,&fd)){status("FILE NOT FOUND");return;}
+    if(p6_call(P6_OPEN,(u32)name,0,0,&fd)){status("FILE NOT FOUND");return 0;}
     char bytes[512];u32 n=0;
     if(!p6_call(P6_READ,fd,(u32)bytes,511,&n)) {
         if(n>511)n=511;
         for(u32 i=0;i<n;++i)if((u8)bytes[i]<32U&&
             bytes[i]!='\n'&&bytes[i]!='\t'){
             p6_call(P6_CLOSE,fd,0,0,0);
-            status("BINARY FILE: EDITOR REJECTED");return;
+            status("BINARY FILE: EDITOR REJECTED");return 0;
         }
         for(u32 i=0;i<n;++i)desk.editor[i]=bytes[i];
         desk.editor[n]=0;desk.editor_length=n;desk.editor_cursor=n;
@@ -416,8 +505,9 @@ static void editor_load(const char *name)
         copy_text(editor_name,sizeof(editor_name),name);
         copy_text(desk.editor_name,sizeof(desk.editor_name),name);
         status("FILE OPENED");
+        p6_call(P6_CLOSE,fd,0,0,0);return 1;
     }
-    p6_call(P6_CLOSE,fd,0,0,0);
+    p6_call(P6_CLOSE,fd,0,0,0);status("READ FAILED");return 0;
 }
 static u32 editor_save(void)
 {
@@ -810,6 +900,7 @@ static void close_window(u32 slot)
 }
 static void open_app(u32 app)
 {
+    if(app==P8_FILES_APP)file_refresh();
     for(u32 i=0;i<P8_WINDOWS;++i)if(desk.windows[i].app==app) {
         desk.windows[i].minimized=0;desk.windows[i].z=max_z();desk.focused=i;
         return;
@@ -825,7 +916,37 @@ static void open_app(u32 app)
     if(w->x+w->width>640U)w->x=640U-w->width;
     if(w->y+w->height>446U)w->y=446U-w->height;
     w->minimized=0;w->maximized=0;w->z=max_z();desk.focused=slot;
-    if(app==P8_FILES_APP)file_refresh();
+}
+static void file_open(void)
+{
+    if(!desk.file_count){status("SELECT A FILE");return;}
+    const char *name=file_paths[desk.file_selected];
+    if(desk.file_kind==FILE_TEXT){
+        if(editor_load(name))open_app(P8_EDITOR);
+        return;
+    }
+    if(desk.file_kind==FILE_LAB){status("ARCHITECTURE LAB");open_app(P8_ARCH_LAB);return;}
+    if(desk.file_kind!=FILE_PROGRAM&&desk.file_kind!=FILE_ELF){
+        status(desk.file_preview);return;
+    }
+    if(desk.terminal_input[0]||__atomic_load_n(&shell_state,__ATOMIC_ACQUIRE)!=IDLE){
+        status("FINISH TERMINAL INPUT FIRST");return;
+    }
+    open_app(P8_TERMINAL);
+    if(desk.focused>=P8_WINDOWS||desk.windows[desk.focused].app!=P8_TERMINAL)return;
+    u32 n=0;
+    if(desk.file_kind==FILE_ELF)append_text(desk.terminal_input,56,&n,"spawn ");
+    else append_text(desk.terminal_input,56,&n,"run ");
+    append_text(desk.terminal_input,56,&n,name);
+    terminal_command();status("PROGRAM SENT TO TERMINAL");
+}
+static void file_move(int delta)
+{
+    int i=(int)desk.file_selected+delta;
+    if(!desk.file_count)return;
+    if(i<0)i=0;
+    if((u32)i>=desk.file_count)i=(int)desk.file_count-1;
+    desk.file_selected=(u32)i;file_delete_pending=0;file_preview();
 }
 static u32 inside(u32 x,u32 y,u32 left,u32 top,u32 w,u32 h)
 { return x>=left && y>=top && x-left<w && y-top<h; }
@@ -863,31 +984,38 @@ static void click_window(u32 slot,u32 x,u32 y)
     }
     u32 rx=x-w->x,ry=y-w->y;
     if(w->app==P8_FILES_APP) {
-        if(ry>=38U && ry<62U){
-            desk.file_source=rx<110U?0U:2U;
+        if(ry>=38U&&ry<58U&&rx>=14U&&rx<190U){
+            if(rx>=100U&&rx<104U)return;
+            desk.file_source=rx<104U?0U:2U;
             desk.file_selected=0;file_delete_pending=0;
-            file_refresh();file_preview();
-        }else if(ry>=69U && ry<213U){u32 item=(ry-69U)/18U;
+            file_refresh();
+        }else if(ry>=69U && ry<213U){u32 item=desk.file_start+(ry-69U)/18U;
             if(item<desk.file_count){desk.file_selected=item;
                 file_delete_pending=0;file_preview();}}
         else if(ry>=w->height-32U && ry<w->height-10U){
-            if(rx<90U){
+            if(rx>=w->width-108U&&rx<w->width-64U)file_move(-8);
+            else if(rx>=w->width-58U&&rx<w->width-14U)file_move(8);
+            else if(rx>=14U&&rx<86U){
                 if(desk.file_source!=2U){status("SELECT DISK TO CREATE");return;}
                 static u32 serial=1;char digits[16];decimal(serial++,digits,sizeof(digits));
                 char name[20]="new";u32 n=3;for(u32 j=0;digits[j] && n<19U;++j)name[n++]=digits[j];name[n]=0;
+                P6FileInfo existing;
+                if(!p6_call(P6_STAT,(u32)name,(u32)&existing,0,0)){
+                    status("NAME EXISTS - CLICK NEW AGAIN");return;
+                }
                 u32 fd=0;if(!p6_call(P6_OPEN,(u32)name,3,0,&fd)){
                     p6_call(P6_CLOSE,fd,0,0,0);status("FILE CREATED");
                     desk.file_source=2;file_refresh();
                 }else status("CREATE FAILED");
-            }else if(rx<170U){
-                if(desk.file_count){editor_load(file_paths[desk.file_selected]);open_app(P8_EDITOR);}
-            }else if(rx<250U){
+            }else if(rx>=92U&&rx<164U){
+                file_open();
+            }else if(rx>=170U&&rx<242U){
                 if(desk.file_source!=2U){status("ARCHIVE IS READ ONLY");return;}
                 if(!file_delete_pending){file_delete_pending=1;
                     status("CLICK DELETE AGAIN TO CONFIRM");return;}
                 file_delete_pending=0;
                 if(desk.file_count && !p6_call(P6_REMOVE,(u32)file_paths[desk.file_selected],0,0,0)){
-                    status("FILE DELETED");file_refresh();file_preview();
+                    status("FILE DELETED");file_refresh();
                 }else status("DELETE DENIED");
             }
         }
@@ -921,37 +1049,39 @@ static void click_window(u32 slot,u32 x,u32 y)
             editor_move(editor_position(row,col),0);
         }
     }else if(w->app==P8_CLOCK){
-        u32 minute=desk.tick_ms?60000U/desk.tick_ms:3750U;
+        refresh_stats();
+        const u32 minute=60U;
         if(ry>=151U&&ry<176U){
             if(rx>=14U&&rx<104U){
                 stopwatch_active^=1U;
-                stopwatch_start=desk.ticks-desk.stopwatch_ticks;
                 status(stopwatch_active?"STOPWATCH RUNNING":"STOPWATCH PAUSED");
             }else if(rx>=112U&&rx<184U){
-                stopwatch_active=0;desk.stopwatch_ticks=0;
+                stopwatch_active=0;desk.stopwatch_seconds=0;
                 status("STOPWATCH RESET");
             }
         }else if(ry>=184U&&ry<209U){
             if(rx>=14U&&rx<104U){
-                if(!desk.timer_ticks)desk.timer_ticks=desk.timer_total_ticks;
+                if(!desk.timer_seconds)desk.timer_seconds=desk.timer_total_seconds;
                 desk.timer_running^=1U;
                 status(desk.timer_running?"COUNTDOWN RUNNING":"COUNTDOWN PAUSED");
             }else if(rx>=112U&&rx<184U){
-                desk.timer_running=0;desk.timer_ticks=desk.timer_total_ticks;
+                desk.timer_running=0;desk.timer_seconds=desk.timer_total_seconds;
                 status("COUNTDOWN RESET");
             }
         }else if(ry>=217U&&ry<242U){
-            if(rx>=14U&&rx<104U&&desk.timer_total_ticks<=60U*minute){
-                desk.timer_total_ticks+=minute;
-                desk.timer_ticks+=minute;
+            if(rx>=14U&&rx<104U&&desk.timer_total_seconds<60U*minute){
+                desk.timer_total_seconds+=minute;
+                desk.timer_seconds+=minute;
                 status("COUNTDOWN PLUS ONE MINUTE");
-            }else if(rx>=112U&&rx<184U&&desk.timer_total_ticks>minute){
-                desk.timer_total_ticks-=minute;
-                desk.timer_ticks=desk.timer_ticks>minute?
-                    desk.timer_ticks-minute:0U;
+            }else if(rx>=112U&&rx<184U&&desk.timer_total_seconds>minute){
+                desk.timer_total_seconds-=minute;
+                desk.timer_seconds=desk.timer_seconds>minute?
+                    desk.timer_seconds-minute:0U;
                 status("COUNTDOWN MINUS ONE MINUTE");
             }
         }
+        desk.stopwatch_running=stopwatch_active;
+        if(!desk.timer_seconds)desk.timer_running=0;
     }else if(w->app==P8_SETTINGS){
         if(ry>=58U && ry<80U){desk.theme^=1U;settings_save();}
         else if(ry>=83U && ry<103U){
@@ -983,7 +1113,7 @@ static void click_window(u32 slot,u32 x,u32 y)
         }else if(desk.lab_page==1U&&ry>=270U&&ry<295U){
             if(rx>=234U&&rx<316U)
                 p9_cache_init(&lab_cache,64U,16U,2U,P9_LRU,1U,1U);
-            else if(rx>=14U&&rx<228U){
+            else if((rx>=14U&&rx<118U)||(rx>=124U&&rx<228U)){
                 static const u32 sequential[8]={0,4,8,12,16,20,24,28};
                 static const u32 repeated[8]={0,4,0,4,0,4,0,4};
                 const u32 *addresses=rx<118U?sequential:repeated;
@@ -1026,7 +1156,7 @@ static void click_window(u32 slot,u32 x,u32 y)
             }else if(rx>=282U&&rx<360U){
                 lab_memory_read(desk.lab_stack_sp&~15U);
             }
-        }else if(desk.lab_page==3U&&ry>=305U&&ry<327U&&rx>=344U){
+        }else if(desk.lab_page==3U&&ry>=305U&&ry<327U&&rx>=344U&&rx<412U){
             desk.lab_page=6U;
         }else if(desk.lab_page>=6U&&desk.lab_page<=9U){
             if(ry>=289U&&ry<311U){
@@ -1136,6 +1266,10 @@ static void move_cursor(u32 x,u32 y)
         u32 nw=x+drag_dx-w->x,nh=y+drag_dy-w->y;
         u32 min_width=w->app==P8_EDITOR?400U:280U;
         u32 min_height=w->app==P8_CALCULATOR?303U:210U;
+        if(w->app==P8_ARCH_LAB){min_width=450;min_height=330;}
+        if(w->app==P8_TERMINAL){min_width=390;min_height=280;}
+        if(w->app==P8_FILES_APP){min_width=390;min_height=310;}
+        if(w->app==P8_CLOCK){min_width=394;min_height=310;}
         if(nw<min_width)nw=min_width;if(nh<min_height)nh=min_height;
         if(nw>640U-w->x)nw=640U-w->x;
         if(nh>446U-w->y)nh=446U-w->y;
@@ -1146,12 +1280,25 @@ static void key_text(u32 c)
 {
     if(desk.focused>=P8_WINDOWS)return;
     u32 app=desk.windows[desk.focused].app;
-    if(app==P8_TERMINAL || app==P8_CALCULATOR){
-        char *buffer=app==P8_TERMINAL?desk.terminal_input:desk.calculator_input;
-        u32 cap=app==P8_TERMINAL?56U:48U,n=length(buffer,cap);
-        if(c=='\n'){if(app==P8_TERMINAL)terminal_command();else calculator_commit();}
+    if(app==P8_FILES_APP&&c=='\n'){file_open();return;}
+    if(app==P8_TERMINAL){
+        char *input=desk.terminal_input;
+        u32 n=length(input,P8_COMMAND),pos=desk.terminal_cursor;
+        if(c=='\n'){terminal_command();return;}
+        if(c=='\b'&&pos){
+            for(u32 i=pos;i<=n;++i)input[i-1]=input[i];
+            --desk.terminal_cursor;
+        }else if(c>=32U&&c<=126U){
+            if(n+1U>=P8_COMMAND){status("COMMAND LIMIT 127 CHARACTERS");return;}
+            for(u32 i=n+1U;i>pos;--i)input[i]=input[i-1];
+            input[pos]=(char)c;++desk.terminal_cursor;
+        }
+    }else if(app==P8_CALCULATOR){
+        char *buffer=desk.calculator_input;
+        u32 cap=sizeof(desk.calculator_input),n=length(buffer,cap);
+        if(c=='\n')calculator_commit();
         else if(c=='\b'){if(n)buffer[n-1U]=0;}
-        else if(app==P8_CALCULATOR&&c=='=')calculator_key("=");
+        else if(c=='=')calculator_key("=");
         else if(c>=32U && c<=126U && n+1U<cap){buffer[n]=(char)c;buffer[n+1U]=0;}
     }else if(app==P8_EDITOR){
         if(desk.editor_dialog_mode){
@@ -1212,9 +1359,27 @@ static void handle_event(const P7InputEvent *e)
             if(target<P8_WINDOWS){desk.focused=target;desk.windows[target].z=max_z();}
             return;
         }
+        if(desk.focused<P8_WINDOWS&&desk.windows[desk.focused].app==P8_FILES_APP){
+            if(e->code==103U||e->code==108U)file_move(e->code==103U?-1:1);
+            if(e->code==104U||e->code==109U)file_move(e->code==104U?-8:8);
+        }
         if(desk.focused<P8_WINDOWS && desk.windows[desk.focused].app==P8_TERMINAL){
             if((modifiers&2U)&&e->code==46U){
-                desk.terminal_input[0]=0;status("COMMAND INPUT CANCELLED");return;
+                desk.terminal_cursor=0;desk.terminal_input[0]=0;status("COMMAND INPUT CANCELLED");return;
+            }
+            u32 n=length(desk.terminal_input,P8_COMMAND);
+            if(e->code==105U&&desk.terminal_cursor)--desk.terminal_cursor;
+            if(e->code==106U&&desk.terminal_cursor<n)++desk.terminal_cursor;
+            if(e->code==102U)desk.terminal_cursor=0;
+            if(e->code==107U)desk.terminal_cursor=n;
+            if(e->code==111U)
+                for(u32 i=desk.terminal_cursor;i<n;++i)desk.terminal_input[i]=desk.terminal_input[i+1];
+            if(e->code==104U||e->code==109U){
+                u32 max=terminal_count>P8_LINES?terminal_count-P8_LINES:0;
+                if(e->code==104U)terminal_scroll+=P8_LINES-1;
+                else terminal_scroll=terminal_scroll>=P8_LINES?terminal_scroll-P8_LINES+1:0;
+                if(terminal_scroll>max)terminal_scroll=max;
+                sync_terminal();return;
             }
             if(e->code==103U && terminal_history_cursor){
                 --terminal_history_cursor;
@@ -1227,6 +1392,7 @@ static void handle_event(const P7InputEvent *e)
                 else copy_text(desk.terminal_input,sizeof(desk.terminal_input),
                     terminal_history[terminal_history_cursor]);
             }
+            if(e->code==103U||e->code==108U)desk.terminal_cursor=length(desk.terminal_input,P8_COMMAND);
         }
         if(desk.focused<P8_WINDOWS && desk.windows[desk.focused].app==P8_EDITOR){
             if(desk.editor_dialog_mode)return;
@@ -1285,10 +1451,7 @@ static void handle_event(const P7InputEvent *e)
             sync_terminal();
         }
         if(desk.focused<P8_WINDOWS && desk.windows[desk.focused].app==P8_FILES_APP){
-            i32 next=(i32)desk.file_selected+(e->value>0x7fffffffU?1:-1);
-            if(next<0)next=0;if((u32)next>=desk.file_count && desk.file_count)
-                next=(i32)desk.file_count-1;
-            desk.file_selected=(u32)next;file_preview();
+            file_move(e->value>0x7fffffffU?1:-1);
         }
     }
 }
@@ -1304,7 +1467,7 @@ static void desktop_task(void)
     copy_text(desk.status,sizeof(desk.status),"NATIVE DESKTOP READY");
     log_line("SMKOS GRAPHICAL TERMINAL");
     log_line("TYPE HELP AND PRESS ENTER");
-    open_app(P8_TERMINAL);open_app(P8_MONITOR);desk.focused=0;
+    open_app(P8_TERMINAL);open_app(P8_MONITOR);
     refresh_stats();file_refresh();
     u32 last_tick=0,dirty=1;
     for(;;){
@@ -1313,7 +1476,11 @@ static void desktop_task(void)
         while(events<32U && !p6_call(P7_INPUT,(u32)&event,0,0,0)) {
             handle_event(&event);dirty=1;++events;
         }
-        if(desk.ticks-last_tick>=20U || !last_tick){
+        if(__atomic_load_n(&shell_state,__ATOMIC_ACQUIRE)==REPLY){
+            terminal_reply();dirty=1;
+        }
+        SchedulerSystemInfo now;
+        if(!scheduler_get_system_info(&now) && now.total_ticks-last_tick>=10U){
             refresh_stats();last_tick=desk.ticks;dirty=1;
         }
         if(dirty){

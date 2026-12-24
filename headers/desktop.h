@@ -9,9 +9,11 @@
 #define P8_POWER 140U
 #define P8_STATUS 141U
 #define P8_WINDOWS 4U
-#define P8_LINES 6U
+#define P8_LINES 12U
+#define P8_COMMAND 128U
 #define P8_FILES 8U
 
+enum { FILE_TEXT, FILE_LAB, FILE_PROGRAM, FILE_ELF, FILE_BINARY, FILE_UNAVAILABLE };
 enum { P8_TERMINAL=1, P8_MONITOR, P8_FILES_APP, P8_CALCULATOR,
        P8_EDITOR, P8_CLOCK, P8_SETTINGS, P8_ARCH_LAB };
 typedef struct {
@@ -24,11 +26,13 @@ typedef struct {
     u32 heap_used, heap_free, interrupts, block_present, policy;
     u32 cpu_history[12], cpu_history_count;
     u32 file_count, file_selected, file_source, editor_length, editor_cursor;
-    u32 stopwatch_ticks, timer_ticks, timer_total_ticks, timer_running;
+    u32 file_start, file_kind, stopwatch_running, terminal_offset, terminal_total;
+    u32 stopwatch_seconds, timer_seconds, timer_total_seconds, timer_running;
     P8Window windows[P8_WINDOWS];
     char terminal_lines[P8_LINES][56];
     u32 terminal_colors[P8_LINES];
-    char terminal_input[56];
+    char terminal_input[P8_COMMAND];
+    u32 terminal_cursor;
     char task_lines[6][36];
     u32 task_line_count;
     char files[P8_FILES][20];
@@ -43,7 +47,7 @@ typedef struct {
     char editor_dialog_name[52];
     char editor[512];
     u32 lab_page, lab_cycle, lab_retired, lab_stalls, lab_forwards, lab_flushes;
-    u32 lab_program_count, lab_mode, lab_faults, lab_structural;
+    u32 lab_halted, lab_program_count, lab_mode, lab_faults, lab_structural;
     u32 lab_predictions, lab_prediction_misses;
     u32 lab_reg5, lab_cache_hits, lab_cache_misses, lab_cache_evictions;
     u32 lab_mcycle, lab_minstret, lab_word, lab_decode_valid;
@@ -70,6 +74,7 @@ typedef struct {
 
 void phase8_boot_splash(void);
 void phase8_autostart(void);
+void desktop_shell_poll(void);
 void phase8_ecall(u32 *frame);
 void phase8_capture_legacy(u32 *frame);
 void phase8_task_exit(u32 task);
